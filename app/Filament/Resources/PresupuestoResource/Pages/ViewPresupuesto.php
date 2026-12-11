@@ -24,7 +24,35 @@ class ViewPresupuesto extends ViewRecord
 
     protected function getHeaderActions(): array
     {
-        return PresupuestoResource::acciones(Action::class);
+        $acciones = PresupuestoResource::acciones(Action::class);
+
+        // Compartir el PDF como archivo (menú de compartir del celular → WhatsApp); corre en el navegador sin ir al
+        // servidor, porque el navegador solo permite compartir en el mismo toque
+        array_splice($acciones, 3, 0, [
+            Action::make('compartir')->label('Compartir PDF')->icon('heroicon-m-share')->color('primary')
+                ->visible(fn () => RegistroPresupuesto::estado($this->record) !== 'anulado')
+                ->alpineClickHandler("\$dispatch('compartir-presupuesto-pdf')"),
+        ]);
+
+        return $acciones;
+    }
+
+    public function getFooter(): ?\Illuminate\Contracts\View\View
+    {
+        if (RegistroPresupuesto::estado($this->record) === 'anulado') {
+            return null;
+        }
+        $p = $this->record;
+        $m = (new RegistroPresupuesto)->mensajeWhatsapp($p->presnr, Auth::user()?->empresa);
+        $empresa = Auth::user()?->empresa?->nombre;
+
+        return view('filament.presupuestos.compartir-pdf', ['compartir' => [
+            'url'      => route('presupuesto.pdf', $p->presnr),
+            'nombre'   => "presupuesto-{$p->presnr}.pdf",
+            'titulo'   => "Presupuesto {$p->presnr}",
+            'texto'    => "Presupuesto N° {$p->presnr}" . ($empresa ? " de {$empresa}" : '') . ' · Total ' . PresupuestoResource::gs($p->total),
+            'whatsapp' => 'https://wa.me/' . ($m['telefono'] ?? '') . '?text=' . rawurlencode($m['texto'] ?? ''),
+        ]]);
     }
 
     public function infolist(Infolist $infolist): Infolist

@@ -78,6 +78,7 @@
 - El trigger de `presupuesto1` genera `presnr`; al poner `anulado=1` el trigger anula los renglones. Estado: activo / vendido (`cerrado=1`) / anulado. Solo un activo se edita (se reemplazan los renglones), se anula o se pasa a ventas. Un usuario con `personal_id` presupuesta a su nombre y el rol vendedor solo ve los suyos.
 - Cantidad y precio con la misma ventana del POS (trait `Filament/Concerns/CantidadYPrecio`, partial `pos-medida`); no bloquea por stock. Con venta por metro, las líneas Metro van en metros con `presupuesto2.pack`.
 - **Pasar a ventas**: abre el POS con `?presupuesto=presnr` (`PosPage::cargarPresupuesto`, revalida stock y precio); al cobrar, dentro de la transacción de la venta queda `cerrado=1`. No hay columna de enlace en `invo1`.
+- **Compartir PDF** (detalle): precarga el PDF y con `navigator.share` lo adjunta desde el menú de compartir del celular (WhatsApp, correo); sin esa función descarga el PDF y abre WhatsApp. Es un `alpineClickHandler` (el navegador solo comparte en el mismo toque), vista `filament/presupuestos/compartir-pdf`.
 - Validez: `empresas.presupuesto_validez` (Configuraciones → Ventas, 15 días por defecto) → «Válido hasta» en el PDF y en WhatsApp. El WhatsApp manda el detalle en texto (el PDF pide iniciar sesión) al celular en formato 595….
 
 ### Tipos de punto de venta (`empresas.tipo`)

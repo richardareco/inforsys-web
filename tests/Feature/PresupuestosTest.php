@@ -203,7 +203,8 @@ class PresupuestosTest extends TestCase
         $nro = $this->d()->table('presupuesto1')->value('nro');
 
         Livewire::test(ViewPresupuesto::class, ['record' => $nro])
-            ->assertSee('PEGAMENTO 25KG')->assertSee('LUIS')->assertSee('Pasar a ventas');
+            ->assertSee('PEGAMENTO 25KG')->assertSee('LUIS')->assertSee('Pasar a ventas')
+            ->assertSee('Compartir PDF')->assertSee("presupuesto-{$presnr}.pdf");
 
         $r = $this->get(route('presupuesto.pdf', $presnr));
         $r->assertOk();
