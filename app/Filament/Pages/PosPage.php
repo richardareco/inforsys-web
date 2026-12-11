@@ -85,6 +85,13 @@ class PosPage extends Page
     public float  $lastReceived      = 0;
     public string $lastPaymentMethod = 'efectivo';
 
+    // Comprobante: ticket o factura electrónica (si la empresa la configuró). Con cliente con RUC pasa a factura sola;
+    // si el usuario lo cambia a mano se respeta hasta que cambie de cliente.
+    public string $comprobante = 'ticket';
+    public bool   $comprobanteManual = false;
+    public ?array $lastFactura = null;
+    public string $rucNombreConsultado = '';
+
     // Modal de nuevo cliente
     public bool   $showNewClienteModal = false;
     public mixed  $editingClienteId    = null;
@@ -308,6 +315,93 @@ class PosPage extends Page
     {
         $cliente = collect($this->clientes)->firstWhere('custnr', $this->clienteId);
         $this->clienteName = $cliente ? $cliente->custname : 'Ocasional';
+        $this->comprobanteManual = false;
+        $this->comprobanteSegunCliente();
+    }
+
+    // ─────────────── Ticket o factura electrónica ───────────────
+
+    private ?\App\Services\Facturacion\EmisionFactura $emision = null;
+
+    public function facturacion(): ?\App\Services\Facturacion\EmisionFactura
+    {
+        return $this->emision ??= \App\Services\Facturacion\EmisionFactura::para(auth()->user()?->empresa);
+    }
+
+    public function facturaHabilitada(): bool
+    {
+        return (bool) $this->facturacion()?->habilitada();
+    }
+
+    /** RUC válido del cliente elegido (o null). */
+    public function rucClienteActual(): ?string
+    {
+        if (!$this->clienteId) {
+            return null;
+        }
+
+        return \App\Services\Facturacion\EmisionFactura::rucDe(DB::connection('delphi')->table('cliente')->where('custnr', $this->clienteId)->first());
+    }
+
+    private function comprobanteSegunCliente(): void
+    {
+        if ($this->comprobanteManual) {
+            return;
+        }
+        $this->comprobante = $this->facturaHabilitada() && $this->rucClienteActual() ? 'factura' : 'ticket';
+    }
+
+    public function elegirComprobante(string $tipo): void
+    {
+        $this->comprobante = $tipo === 'factura' && $this->facturaHabilitada() ? 'factura' : 'ticket';
+        $this->comprobanteManual = true;
+        if ($this->comprobante === 'factura' && !$this->rucClienteActual()) {
+            Notification::make()->title('Para factura, el cliente necesita un RUC válido')
+                ->body('Elegí un cliente con RUC (ej. 80012345-6) o registralo con el botón +.')->warning()->send();
+        }
+    }
+
+    /** Con factura: lo que impide facturar el carrito actual ([] = se puede). */
+    private function problemasFactura(): array
+    {
+        if ($this->comprobante !== 'factura') {
+            return [];
+        }
+
+        return $this->facturacion()?->problemas($this->clienteId ? (string) $this->clienteId : null, $this->cart)
+            ?? ['La facturación electrónica no está configurada.'];
+    }
+
+    /** Lupa del alta de cliente: trae la razón social de la SET (si la empresa activó la consulta). */
+    public function consultarRucCliente(): void
+    {
+        $ruc = \App\Support\Ruc::normalizar($this->newClienteRuc);
+        if (!$ruc) {
+            Notification::make()->title('RUC inválido')->body(\App\Support\Ruc::MENSAJE)->warning()->send();
+            return;
+        }
+        $this->newClienteRuc = $ruc;
+
+        if (empty($this->editingClienteId) && ($otro = (new \App\Services\Terceros\RegistroCliente)->conDocumento($ruc))) {
+            Notification::make()->title('Ese cliente ya está registrado')->body("{$otro->custname} (código {$otro->custnr}) tiene ese RUC. Buscalo en la lista de clientes.")->warning()->send();
+            return;
+        }
+        if (!\App\Services\Terceros\ConsultaRuc::habilitada()) {
+            return;
+        }
+
+        $r = (new \App\Services\Terceros\ConsultaRuc)->consultar($ruc);
+        if (!$r['ok']) {
+            Notification::make()->title($r['mensaje'])->warning()->send();
+            return;
+        }
+        $actual = trim($this->newClienteName);
+        if ($actual === '' || $actual === $this->rucNombreConsultado) {
+            $this->newClienteName = $r['nombre'];
+            $this->rucNombreConsultado = $r['nombre'];
+        }
+        $n = Notification::make()->title($r['nombre'])->body('RUC ' . $r['ruc'] . ($r['activo'] ? ' · activo en la SET' : ' · estado en la SET: ' . $r['estado'] . '. Con un RUC no activo hay que facturar con cédula.'));
+        ($r['activo'] ? $n->success() : $n->warning())->send();
     }
 
     private function loadCategoryProducts(): void
@@ -778,6 +872,11 @@ class PosPage extends Page
     {
         if (empty($this->cart)) return;
 
+        if ($problemas = $this->problemasFactura()) {
+            Notification::make()->title('No se puede hacer factura')->body(implode(' ', $problemas))->danger()->persistent()->send();
+            return;
+        }
+
         // Si no hay módulo de caja, procesar venta directamente
         $moduloCajaEnabled = auth()->user()?->empresa?->modulo_caja_enabled ?? true;
         if (!$moduloCajaEnabled) {
@@ -796,6 +895,7 @@ class PosPage extends Page
         $this->showPaymentModal = false;
         $this->amountQr         = 0;
         $this->lastInvoiceNumber = null;
+        $this->lastFactura       = null;
         $this->lastTotal         = 0;
         $this->lastReceived      = 0;
         $this->dispatch('focus-search');
@@ -804,6 +904,7 @@ class PosPage extends Page
     public function openNewClienteModal(): void
     {
         $this->showNewClienteModal = true;
+        $this->rucNombreConsultado = '';
         $this->newClienteName = '';
         $this->newClienteNacionalidad = '';
         $this->newClienteDireccion = '';
@@ -858,6 +959,22 @@ class PosPage extends Page
             return;
         }
 
+        // RUC con guion: se valida el dígito verificador y se guarda normalizado; sin guion es cédula
+        $ruc = trim($this->newClienteRuc);
+        if ($ruc !== '' && \App\Support\Ruc::pareceRuc($ruc)) {
+            $normal = \App\Support\Ruc::normalizar($ruc);
+            if (!$normal) {
+                Notification::make()->title('RUC inválido')->body(\App\Support\Ruc::MENSAJE)->danger()->send();
+                return;
+            }
+            $this->newClienteRuc = $normal;
+        }
+        if ($this->newClienteRuc !== '' && empty($this->editingClienteId)
+            && ($otro = (new \App\Services\Terceros\RegistroCliente)->conDocumento($this->newClienteRuc))) {
+            Notification::make()->title('Ese cliente ya está registrado')->body("{$otro->custname} (código {$otro->custnr}) tiene ese documento.")->warning()->send();
+            return;
+        }
+
         try {
             if (!empty($this->editingClienteId)) {
                 // UPDATE cliente existente
@@ -877,8 +994,7 @@ class PosPage extends Page
                 Notification::make()->title('Cliente actualizado correctamente')->success()->send();
             } else {
                 // INSERT nuevo cliente
-                $maxCode = DB::connection('delphi')->table('cliente')->max('custnr');
-                $newClienteCode = ($maxCode ? (int)$maxCode : 0) + 1;
+                $newClienteCode = (new \App\Services\Terceros\RegistroCliente)->siguienteCodigo();
 
                 DB::connection('delphi')->table('cliente')->insert([
                     'custname' => $this->newClienteName,
@@ -920,6 +1036,8 @@ class PosPage extends Page
                 $this->clienteId = $newCliente->custnr;
                 $this->clienteName = $newCliente->custname;
             }
+            $this->comprobanteManual = false;
+            $this->comprobanteSegunCliente();
 
             $this->showNewClienteModal = false;
             $this->dispatch(
@@ -961,6 +1079,14 @@ class PosPage extends Page
     public function confirmSale(): void
     {
         if (empty($this->cart)) return;
+
+        // Se vuelve a validar en el servidor: con factura el cliente necesita RUC válido
+        if ($problemas = $this->problemasFactura()) {
+            Notification::make()->title('No se puede hacer factura')->body(implode(' ', $problemas))->danger()->persistent()->send();
+            return;
+        }
+        $conFactura = $this->comprobante === 'factura';
+        $this->lastFactura = null;
 
         $total      = $this->getCartTotal();
         $ctotal     = $this->getCartCosto();
@@ -1083,7 +1209,13 @@ class PosPage extends Page
             $this->searchResults    = [];
             $this->dispatch('focus-search');
 
-            Notification::make()->title('Venta registrada correctamente')->success()->send();
+            if ($conFactura && $invnr) {
+                $this->emitirFactura((string) $invnr);
+            } else {
+                Notification::make()->title('Venta registrada correctamente')->success()->send();
+            }
+            $this->comprobanteManual = false;
+            $this->comprobanteSegunCliente();
 
         } catch (\Throwable $e) {
             Notification::make()
@@ -1091,6 +1223,34 @@ class PosPage extends Page
                 ->body($e->getMessage())
                 ->danger()
                 ->send();
+        }
+    }
+
+    /** La venta ya quedó guardada: se envía la factura. Si falla, la venta sigue y se reintenta desde Facturas electrónicas. */
+    private function emitirFactura(string $invnr): void
+    {
+        try {
+            $f = $this->facturacion()->emitir($invnr, auth()->user());
+        } catch (\Throwable $e) {
+            report($e);
+            Notification::make()->title('Venta registrada, pero la factura no se envió')
+                ->body($e->getMessage() . ' Podés reintentar en Ventas → Facturas electrónicas.')->warning()->persistent()->send();
+            return;
+        }
+
+        $this->lastFactura = ['id' => $f->id, 'numero' => $f->numero, 'estado' => $f->estado, 'cdc' => $f->cdc,
+            'kude' => $f->cdc ? route('factura.kude', $f) : null, 'mensaje' => $f->respuesta_mensaje];
+
+        if ($f->estado === 'RECEIVED') {
+            Notification::make()->title("Factura {$f->numero} enviada")->body('SIFEN la aprueba en unos minutos; el estado se ve en Facturas electrónicas.')->success()
+                ->actions([\Filament\Notifications\Actions\Action::make('imprimir')->label('Imprimir factura')->button()->url(route('factura.kude', $f), true)])
+                ->send();
+        } elseif ($f->estado === 'SIN_CONFIRMAR') {
+            Notification::make()->title('Venta registrada; la factura quedó sin confirmar')
+                ->body('No hubo respuesta del servicio de facturación. Se reintenta sola con el mismo número.')->warning()->persistent()->send();
+        } else {
+            Notification::make()->title('Venta registrada, pero la factura fue rechazada')
+                ->body(($f->respuesta_mensaje ?: 'Error del servicio de facturación.') . ' Corregí y reintentá en Ventas → Facturas electrónicas.')->danger()->persistent()->send();
         }
     }
 

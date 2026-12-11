@@ -218,7 +218,7 @@
                     autocomplete="off"
                     style="flex:1;padding:.35rem .65rem;border:1px solid #e2e8f0;border-radius:.4rem;font-size:.85rem;background:white;color:#1e293b;"
                 />
-                <button onclick="window.Livewire.find(document.querySelector('[wire\\:id]').getAttribute('wire:id')).call('openNewClienteModal')" style="padding:.35rem .5rem;background:#0047AB;color:white;border:none;border-radius:.4rem;cursor:pointer;font-size:.7rem;font-weight:700;white-space:nowrap;transition:background .15s;" onmouseover="this.style.background='#003d99'" onmouseout="this.style.background='#0047AB'">
+                <button wire:click="openNewClienteModal" style="padding:.35rem .5rem;background:#0047AB;color:white;border:none;border-radius:.4rem;cursor:pointer;font-size:.7rem;font-weight:700;white-space:nowrap;transition:background .15s;" onmouseover="this.style.background='#003d99'" onmouseout="this.style.background='#0047AB'">
                     +
                 </button>
                 <div x-show="open && filtered.length > 0" style="display:none;position:absolute;top:calc(100% + 2px);left:0;right:0;z-index:60;background:white;border:1px solid #0047AB;border-radius:.4rem;max-height:150px;overflow-y:auto;box-shadow:0 4px 12px rgba(0,0,0,.1);">
@@ -347,6 +347,7 @@
 
     {{-- ══ BARRA INFERIOR: limpiar + cobrar ══ --}}
     <div id="pos-bottom-bar">
+        @include('filament.pages.partials.pos-comprobante', ['estilo' => 'margin-right:auto;'])
         @if(!empty($cart))
         <button id="pos-clear-btn" wire:click="$set('cart', [])">Limpiar carrito</button>
         @endif
@@ -529,10 +530,7 @@ function posClienteCombo(clientes, initialId) {
                 <input wire:model="newClienteTelefono" type="tel" placeholder="Teléfono..." style="width:100%;padding:.5rem;border:1.5px solid #d1d5db;border-radius:.5rem;font-size:.8rem;outline:none;transition:border-color .2s;" @focus="this.style.borderColor='#0047AB'" @blur="this.style.borderColor='#d1d5db'"/>
             </div>
 
-            <div>
-                <label style="font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#6b7280;display:block;margin-bottom:.25rem;">RUC</label>
-                <input wire:model="newClienteRuc" type="text" placeholder="RUC..." style="width:100%;padding:.5rem;border:1.5px solid #d1d5db;border-radius:.5rem;font-size:.8rem;outline:none;transition:border-color .2s;" @focus="this.style.borderColor='#0047AB'" @blur="this.style.borderColor='#d1d5db'"/>
-            </div>
+            @include('filament.pages.partials.pos-cliente-ruc')
 
             <div>
                 <label style="font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#6b7280;display:block;margin-bottom:.25rem;">Identidad/Cédula</label>

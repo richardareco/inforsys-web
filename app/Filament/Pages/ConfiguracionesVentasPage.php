@@ -40,6 +40,8 @@ class ConfiguracionesVentasPage extends Page implements HasForms
                 'mostrar_productos_sin_stock' => $empresa->mostrar_productos_sin_stock ?? true,
                 'decimales_cantidad' => $empresa->decimales_cantidad ?? 0,
                 'decimales_precios' => $empresa->decimales_precios ?? 2,
+                'consulta_ruc' => (bool) ($empresa->consulta_ruc ?? false),
+                ...$this->datosFactura($empresa),
                 'nombre_empresa' => $empresa->nombre ?? '',
                 'empresa_id' => $empresa->id ?? '',
             ]);
@@ -125,6 +127,41 @@ class ConfiguracionesVentasPage extends Page implements HasForms
                                     ]),
                             ]),
 
+                        Tab::make('Clientes')
+                            ->schema([
+                                Section::make('Consulta del RUC')
+                                    ->schema([
+                                        Toggle::make('consulta_ruc')
+                                            ->label('Completar el nombre al escribir el RUC')
+                                            ->helperText('Al cargar un cliente o proveedor aparece el botón «Consultar en la SET», que trae la razón social desde turuc.com.py (servicio público, el mismo que usa el sistema de escritorio). Solo se envía el número de RUC. Apagado: no sale nada a internet.'),
+                                    ]),
+                            ]),
+
+                        Tab::make('Facturación electrónica')
+                            ->schema([
+                                Section::make('Conexión con la API de InforSys')
+                                    ->description('Los datos salen del panel de facturación (factura.inforsyspdv.com → API key). Con esto el POS puede emitir Factura además de Ticket.')
+                                    ->schema([
+                                        Toggle::make('fe_habilitada')->label('Emitir facturas electrónicas desde el POS')->live(),
+                                        TextInput::make('fe_empresa_api')->label('Empresa en la API')->placeholder('mi-empresa')->maxLength(60)
+                                            ->regex('/^[A-Za-z0-9._-]+$/')->helperText('El nombre que va en la dirección: factura.inforsyspdv.com/api/<empresa>')
+                                            ->required(fn (\Filament\Forms\Get $get) => (bool) $get('fe_habilitada')),
+                                        TextInput::make('fe_api_key')->label('API key')->password()->revealable()->maxLength(200)
+                                            ->placeholder(fn () => $this->facturaConfig()?->api_key ? 'Guardada · dejá vacío para no cambiarla' : 'api_key_...')
+                                            ->helperText('Se guarda cifrada y nunca se muestra.')
+                                            ->required(fn (\Filament\Forms\Get $get) => (bool) $get('fe_habilitada') && !$this->facturaConfig()?->api_key),
+                                        TextInput::make('fe_establecimiento')->label('Establecimiento')->required()->regex('/^\d{3}$/')->placeholder('001')->live(onBlur: true),
+                                        TextInput::make('fe_punto')->label('Punto de expedición')->required()->regex('/^\d{3}$/')->placeholder('001')->live(onBlur: true),
+                                        \Filament\Forms\Components\Placeholder::make('fe_timbrado')->label('Timbrado y próximo número')
+                                            ->content(fn (\Filament\Forms\Get $get) => $this->resumenTimbrado((string) $get('fe_establecimiento'), (string) $get('fe_punto'))),
+                                        Select::make('fe_formato_kude')->label('Formato del PDF')->options(['80mm' => 'Ticket 80 mm', 'a4' => 'Hoja A4'])->native(false)->required(),
+                                        \Filament\Forms\Components\Actions::make([
+                                            \Filament\Forms\Components\Actions\Action::make('probarFactura')->label('Probar conexión')->icon('heroicon-o-signal')->color('gray')
+                                                ->action(fn (\Filament\Forms\Get $get) => $this->probarFactura($get('fe_empresa_api'), $get('fe_api_key'))),
+                                        ]),
+                                    ]),
+                            ]),
+
                         Tab::make('Reportes')
                             ->schema([
                                 Section::make('Configuración de Reportes')
@@ -164,13 +201,91 @@ class ConfiguracionesVentasPage extends Page implements HasForms
             'mostrar_productos_sin_stock' => $data['mostrar_productos_sin_stock'] ?? true,
             'decimales_cantidad' => $data['decimales_cantidad'] ?? 0,
             'decimales_precios' => $data['decimales_precios'] ?? 2,
+            'consulta_ruc' => (bool) ($data['consulta_ruc'] ?? false),
         ]);
+        $this->guardarFactura($empresa, $data);
 
         Notification::make()
             ->title('Configuraciones guardadas')
             ->body('Los cambios se han guardado correctamente.')
             ->success()
             ->send();
+    }
+
+    // ─────────────── Facturación electrónica ───────────────
+
+    private function facturaConfig(): ?\App\Models\FacturaConfig
+    {
+        return \App\Models\FacturaConfig::de(Auth::user()?->empresa);
+    }
+
+    private function datosFactura($empresa): array
+    {
+        $c = \App\Models\FacturaConfig::de($empresa);
+
+        return [
+            'fe_habilitada'      => (bool) $c?->habilitada,
+            'fe_empresa_api'     => $c?->empresa_api,
+            'fe_api_key'         => null,
+            'fe_establecimiento' => $c?->establecimiento ?? '001',
+            'fe_punto'           => $c?->punto ?? '001',
+            'fe_formato_kude'    => $c?->formato_kude ?? '80mm',
+        ];
+    }
+
+    private function guardarFactura($empresa, array $data): void
+    {
+        $c = \App\Models\FacturaConfig::firstOrNew(['empresa_id' => $empresa->id]);
+        $c->fill([
+            'habilitada'      => (bool) ($data['fe_habilitada'] ?? false),
+            'empresa_api'     => trim((string) ($data['fe_empresa_api'] ?? '')) ?: null,
+            'establecimiento' => $data['fe_establecimiento'] ?? '001',
+            'punto'           => $data['fe_punto'] ?? '001',
+            'formato_kude'    => in_array($data['fe_formato_kude'] ?? '', ['a4', '80mm'], true) ? $data['fe_formato_kude'] : '80mm',
+        ]);
+        if (trim((string) ($data['fe_api_key'] ?? '')) !== '') {
+            $c->api_key = trim($data['fe_api_key']);
+        }
+        if ($c->exists || $c->habilitada || $c->empresa_api) {
+            $c->save();
+        }
+        $this->data['fe_api_key'] = null;
+    }
+
+    private function resumenTimbrado(string $est, string $punto): string
+    {
+        try {
+            $t = \Illuminate\Support\Facades\DB::connection('delphi')->table('timbrado')
+                ->where('nro_sucursal', $est)->where('nro_expedicion', $punto)->orderByDesc('nro')->first();
+        } catch (\Throwable) {
+            return 'No se pudo leer la tabla timbrado.';
+        }
+        if (!$t) {
+            return "No hay timbrado para {$est}-{$punto}: cargalo en el sistema antes de facturar.";
+        }
+
+        return "Timbrado {$t->timbrado} · próxima factura {$est}-{$punto}-" . str_pad((string) (int) $t->secuencia_actual, 7, '0', STR_PAD_LEFT);
+    }
+
+    public function probarFactura(?string $empresaApi, ?string $clave): void
+    {
+        $c = $this->facturaConfig() ?? new \App\Models\FacturaConfig;
+        $c->empresa_api = trim((string) $empresaApi) ?: $c->empresa_api;
+        if (trim((string) $clave) !== '') {
+            $c->api_key = trim($clave);
+        }
+        if (!$c->empresa_api || !$c->api_key) {
+            Notification::make()->title('Cargá la empresa y la API key')->warning()->send();
+            return;
+        }
+        try {
+            $r = (new \App\Services\Facturacion\ApiFactura($c))->probar();
+        } catch (\App\Services\Facturacion\ApiFacturaError $e) {
+            Notification::make()->title('No se pudo conectar')->body($e->getMessage())->danger()->send();
+            return;
+        }
+        $amb = ($r['environment'] ?? '') === 'production' ? 'PRODUCCIÓN (facturas con validez fiscal)' : 'PRUEBAS (sin valor fiscal)';
+        Notification::make()->title('Conexión correcta')->body('Empresa ' . ($r['tenant'] ?? $c->empresa_api) . ' · ambiente ' . $amb)->success()->send();
     }
 
     public static function canAccess(): bool

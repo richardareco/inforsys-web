@@ -1544,12 +1544,12 @@ body.pos-keyboard-visible .pos-left::after {
                             style="flex:1;border:none;font-size:.75rem;background:white;color:#111827;outline:none;padding:.5rem .4rem;"
                         />
                     </div>
-                    <button onclick="window.Livewire.find(document.querySelector('[wire\\:id]').getAttribute('wire:id')).call('openEditClienteModal')" style="padding:.25rem .3rem;background:#8b5cf6;color:white;border:none;border-radius:.3rem;cursor:pointer;font-size:.6rem;font-weight:700;white-space:nowrap;transition:background .15s;min-width: 1.5rem;display:flex;align-items:center;justify-content:center;" onmouseover="this.style.background='#7c3aed'" onmouseout="this.style.background='#8b5cf6'" title="Editar cliente">
+                    <button wire:click="openEditClienteModal" style="padding:.25rem .3rem;background:#8b5cf6;color:white;border:none;border-radius:.3rem;cursor:pointer;font-size:.6rem;font-weight:700;white-space:nowrap;transition:background .15s;min-width: 1.5rem;display:flex;align-items:center;justify-content:center;" onmouseover="this.style.background='#7c3aed'" onmouseout="this.style.background='#8b5cf6'" title="Editar cliente">
                         <svg style="width:.8rem;height:.8rem;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                         </svg>
                     </button>
-                    <button onclick="window.Livewire.find(document.querySelector('[wire\\:id]').getAttribute('wire:id')).call('openNewClienteModal')" style="padding:.25rem .3rem;background:#6366f1;color:white;border:none;border-radius:.3rem;cursor:pointer;font-size:.6rem;font-weight:700;white-space:nowrap;transition:background .15s;min-width: 1.5rem;display:flex;align-items:center;justify-content:center;" onmouseover="this.style.background='#4f46e5'" onmouseout="this.style.background='#6366f1'" title="Agregar cliente">
+                    <button wire:click="openNewClienteModal" style="padding:.25rem .3rem;background:#6366f1;color:white;border:none;border-radius:.3rem;cursor:pointer;font-size:.6rem;font-weight:700;white-space:nowrap;transition:background .15s;min-width: 1.5rem;display:flex;align-items:center;justify-content:center;" onmouseover="this.style.background='#4f46e5'" onmouseout="this.style.background='#6366f1'" title="Agregar cliente">
                         +
                     </button>
                 </div>
@@ -1637,6 +1637,9 @@ body.pos-keyboard-visible .pos-left::after {
                 @endforeach
             @endif
         </div>
+
+        {{-- Ticket o factura electrónica --}}
+        @include('filament.pages.partials.pos-comprobante', ['estilo' => 'padding:.4rem .6rem;border-top:1px solid #e5e7eb;background:white;flex-shrink:0;'])
 
         {{-- Resumen: cantidad de items y total (visible en desktop/tablet) --}}
         <div class="cart-summary">
@@ -1826,6 +1829,8 @@ body.pos-keyboard-visible .pos-left::after {
 @php
     $vueltoVenta = $lastPaymentMethod === 'efectivo' ? max(0, $lastReceived - $lastTotal) : 0;
     $ticketUrl = url('/comprobante') . '/' . $lastInvoiceNumber . '/ticket?pago=' . (int) $lastReceived . '&medio=' . $lastPaymentMethod;
+    $conFactura = !empty($lastFactura['kude']);
+    if ($conFactura) { $ticketUrl = $lastFactura['kude']; }
 @endphp
 <div class="modal-back"
      x-data="{ imprimir() { window.open('{{ $ticketUrl }}', '_blank'); $wire.closePaymentModal(); } }"
@@ -1837,7 +1842,14 @@ body.pos-keyboard-visible .pos-left::after {
             <svg style="width:1.9rem;height:1.9rem;color:#16a34a;" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>
         </div>
         <p style="font-size:1.1rem;font-weight:900;color:#111827;" class="dark:text-white">Venta registrada</p>
+        @if($lastFactura)
+        <p style="font-size:.78rem;color:#6b7280;margin-top:.15rem;">{{ $lastFactura['numero'] ? 'Factura Nº ' . $lastFactura['numero'] : 'Venta Nº ' . $lastInvoiceNumber }} · Gs. {{ number_format($lastTotal, 0, ',', '.') }}</p>
+        <p style="font-size:.7rem;font-weight:700;margin-top:.3rem;color:{{ $conFactura ? '#0047AB' : '#b45309' }};">
+            {{ $conFactura ? 'Enviada a SIFEN · se aprueba en unos minutos' : ($lastFactura['mensaje'] ?: 'La factura no se envió: reintentá en Facturas electrónicas') }}
+        </p>
+        @else
         <p style="font-size:.78rem;color:#6b7280;margin-top:.15rem;">Ticket Nº {{ str_pad($lastInvoiceNumber, 6, '0', STR_PAD_LEFT) }} · Gs. {{ number_format($lastTotal, 0, ',', '.') }}</p>
+        @endif
 
         @if($vueltoVenta > 0)
         <div style="margin:.9rem 0 .2rem;background:#f0fdf4;border-radius:.8rem;padding:.65rem;">
@@ -1846,7 +1858,7 @@ body.pos-keyboard-visible .pos-left::after {
         </div>
         @endif
 
-        <p style="font-size:.95rem;font-weight:700;color:#374151;margin:1rem 0 .8rem;" class="dark:text-gray-200">¿Desea imprimir el ticket?</p>
+        <p style="font-size:.95rem;font-weight:700;color:#374151;margin:1rem 0 .8rem;" class="dark:text-gray-200">¿Desea imprimir {{ $conFactura ? 'la factura' : 'el ticket' }}?</p>
 
         <div style="display:flex;gap:.65rem;">
             <button wire:click="closePaymentModal" style="flex:1;padding:.7rem;border-radius:.8rem;border:1.5px solid #e5e7eb;background:transparent;font-weight:700;color:#6b7280;cursor:pointer;">No</button>
@@ -2436,10 +2448,7 @@ function posClienteCombo() {
                 <input wire:model="newClienteEmail" type="email" placeholder="correo@ejemplo.com" style="width:100%;padding:.5rem;border:1.5px solid #d1d5db;border-radius:.5rem;font-size:.8rem;outline:none;transition:border-color .2s;" @focus="$el.style.borderColor='#6366f1'" @blur="$el.style.borderColor='#d1d5db'"/>
             </div>
 
-            <div>
-                <label style="font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#6b7280;display:block;margin-bottom:.25rem;">RUC</label>
-                <input wire:model="newClienteRuc" type="text" placeholder="RUC..." style="width:100%;padding:.5rem;border:1.5px solid #d1d5db;border-radius:.5rem;font-size:.8rem;outline:none;transition:border-color .2s;" @focus="$el.style.borderColor='#6366f1'" @blur="$el.style.borderColor='#d1d5db'"/>
-            </div>
+            @include('filament.pages.partials.pos-cliente-ruc')
 
             <div>
                 <label style="font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#6b7280;display:block;margin-bottom:.25rem;">Identidad/Cédula</label>
