@@ -24,6 +24,9 @@ class Item extends Model
         'precio2',
         'precio3',
         'grupnr',
+        'iva',
+        'unit',
+        'pack',
     ];
 
     public function images()

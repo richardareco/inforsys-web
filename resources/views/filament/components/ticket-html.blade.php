@@ -41,7 +41,7 @@
             @foreach($detalles as $item)
                 <tr style="border-bottom:1px dotted #ddd;">
                     <td style="padding:.2rem 0;text-align:left;">{{ substr($item->descr, 0, 28) }}</td>
-                    <td style="padding:.2rem .2rem;text-align:right;">{{ number_format($item->qty, 0) }}</td>
+                    <td style="padding:.2rem .2rem;text-align:right;">{{ rtrim(rtrim(number_format((float) $item->qty, 2, ',', '.'), '0'), ',') }}</td>
                     <td style="padding:.2rem .2rem;text-align:right;">{{ number_format($item->precio, 0, ',', '.') }}</td>
                     <td style="padding:.2rem 0;text-align:right;"><strong>{{ number_format($item->qty * $item->precio, 0, ',', '.') }}</strong></td>
                 </tr>

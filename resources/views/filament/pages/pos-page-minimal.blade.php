@@ -325,12 +325,18 @@
                         <td class="td-code-val">{{ $item['item'] }}</td>
                         <td class="td-descr">{{ $item['descr'] }}</td>
                         <td class="td-num">
+                            @if($this->ventaPorMedida())
+                            <button type="button" wire:click="editarMedida({{ $i }})" class="qty-input" style="cursor:pointer;white-space:nowrap;width:auto;" title="Cambiar cantidad y precio">
+                                {{ isset($item['cajas']) ? $item['cajas'] . ' cj · ' . \App\Filament\Pages\PosPage::numero($item['qty']) . ' m²' : $item['qty'] }}
+                            </button>
+                            @else
                             <input
                                 type="number" min="1"
                                 value="{{ $item['qty'] }}"
                                 class="qty-input"
                                 @change="$wire.updateQty({{ $i }}, $event.target.value)"
                             >
+                            @endif
                         </td>
                         <td class="td-num" style="color:#64748b;">Gs. {{ number_format($item['precio'], 0, ',', '.') }}</td>
                         <td class="td-num td-sub">Gs. {{ number_format($item['precio'] * $item['qty'], 0, ',', '.') }}</td>
@@ -550,4 +556,5 @@ function posClienteCombo(clientes, initialId) {
 </div>
 @endif
 
+    @include('filament.pages.partials.pos-medida')
 </x-filament-panels::page>

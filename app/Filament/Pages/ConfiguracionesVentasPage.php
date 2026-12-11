@@ -37,6 +37,7 @@ class ConfiguracionesVentasPage extends Page implements HasForms
                 'tipo' => array_key_exists($empresa->tipo, \App\Filament\Pages\PosPage::TIPOS) ? $empresa->tipo : 'general',
                 'modulo_caja_enabled' => $empresa->modulo_caja_enabled ?? true,
                 'permitir_venta_sin_stock' => $empresa->permitir_venta_sin_stock ?? false,
+                'venta_por_medida' => (bool) ($empresa->venta_por_medida ?? false),
                 'mostrar_productos_sin_stock' => $empresa->mostrar_productos_sin_stock ?? true,
                 'decimales_cantidad' => $empresa->decimales_cantidad ?? 0,
                 'decimales_precios' => $empresa->decimales_precios ?? 2,
@@ -84,6 +85,14 @@ class ConfiguracionesVentasPage extends Page implements HasForms
                                             ->label('Permitir venta sin stock')
                                             ->helperText('Cuando está ACTIVO: Se permite vender aunque no haya stock. Cuando está INACTIVO: Solo se puede vender si hay stock disponible.')
                                             ->live(),
+                                    ]),
+
+                                Section::make('Cantidad y precio en cada producto')
+                                    ->description('Para rubros como pisos y revestimientos.')
+                                    ->schema([
+                                        Toggle::make('venta_por_medida')
+                                            ->label('Pedir cantidad y precio (venta por metro)')
+                                            ->helperText('Al agregar un producto en Ventas se abre una ventana para cargar la cantidad y el precio. Los productos con unidad «Metro» se venden por caja cerrada: se cargan los metros y se redondea a cajas según los metros por caja del producto.'),
                                     ]),
 
                                 Section::make('Visibilidad de Productos')
@@ -198,6 +207,7 @@ class ConfiguracionesVentasPage extends Page implements HasForms
             'tipo' => array_key_exists($data['tipo'] ?? '', \App\Filament\Pages\PosPage::TIPOS) ? $data['tipo'] : $empresa->tipo,
             'modulo_caja_enabled' => $data['modulo_caja_enabled'] ?? true,
             'permitir_venta_sin_stock' => $data['permitir_venta_sin_stock'] ?? false,
+            'venta_por_medida' => (bool) ($data['venta_por_medida'] ?? false),
             'mostrar_productos_sin_stock' => $data['mostrar_productos_sin_stock'] ?? true,
             'decimales_cantidad' => $data['decimales_cantidad'] ?? 0,
             'decimales_precios' => $data['decimales_precios'] ?? 2,

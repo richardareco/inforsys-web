@@ -30,6 +30,9 @@ class ItemResource extends Resource
 
     protected static ?int $navigationSort = 2;
 
+    /** Tasas de IVA de Paraguay, como las guarda Delphi en items.iva. */
+    public const IVAS = [10 => 'IVA 10%', 5 => 'IVA 5%', 0 => 'Exenta'];
+
     public static function form(Form $form): Form
     {
         return $form
@@ -70,6 +73,23 @@ class ItemResource extends Resource
                             ->nullable(),
                     ])->columns(2),
 
+                \Filament\Forms\Components\Section::make('Unidad de venta')
+                    ->schema([
+                        \Filament\Forms\Components\TextInput::make('unit')
+                            ->label('Unidad')
+                            ->maxLength(10)
+                            ->datalist(['Unidad', 'Metro', 'Caja', 'kilo'])
+                            ->helperText('«Metro»: en Ventas se carga en metros y se vende por caja cerrada.'),
+                        \Filament\Forms\Components\TextInput::make('pack')
+                            ->label('Metros por caja')
+                            ->numeric()
+                            ->minValue(0)
+                            ->step(0.0001)
+                            ->helperText('Solo para productos por metro: m² que trae cada caja (ej. 1,60).')
+                            ->required(fn (\Filament\Forms\Get $get) => \App\Filament\Pages\PosPage::esMetro($get('unit')))
+                            ->rules(fn (\Filament\Forms\Get $get) => \App\Filament\Pages\PosPage::esMetro($get('unit')) ? ['gt:0'] : []),
+                    ])->columns(2),
+
                 \Filament\Forms\Components\Section::make('Costos y Precios')
                     ->schema([
                         \Filament\Forms\Components\TextInput::make('costo')
@@ -96,6 +116,15 @@ class ItemResource extends Resource
                             ->label('Precio 3')
                             ->numeric()
                             ->step(0.0001),
+
+                        \Filament\Forms\Components\Select::make('iva')
+                            ->label('IVA')
+                            ->options(self::IVAS)
+                            ->in(array_keys(self::IVAS))
+                            ->default(10)
+                            ->required()
+                            ->native(false)
+                            ->helperText('Los precios incluyen IVA. Exenta no se puede facturar electrónicamente.'),
                     ])->columns(3),
 
                 \Filament\Forms\Components\Section::make('Fotos del producto')
@@ -297,11 +326,23 @@ class ItemResource extends Resource
                     ->weight('bold')
                     ->alignEnd()
                     ->sortable(),
+
+                TextColumn::make('iva')
+                    ->label('IVA')
+                    ->badge()
+                    ->formatStateUsing(fn ($state) => self::IVAS[(int) $state] ?? 'Exenta')
+                    ->color(fn ($state) => match ((int) $state) { 10 => 'info', 5 => 'success', default => 'gray' })
+                    ->alignCenter()
+                    ->sortable()
+                    ->toggleable(),
             ])
             ->striped()
             ->recordClasses('pt-compacto')
             ->filters([
-                //
+                Tables\Filters\SelectFilter::make('iva')->label('IVA')->options(self::IVAS)
+                    ->query(fn (Builder $query, array $data) => filled($data['value'] ?? null)
+                        ? ((int) $data['value'] === 0 ? $query->where(fn ($w) => $w->where('iva', 0)->orWhereNull('iva')) : $query->where('iva', (int) $data['value']))
+                        : $query),
             ])
             ->actions([
                 Tables\Actions\Action::make('view')
@@ -339,6 +380,14 @@ class ItemResource extends Resource
         return [
             //
         ];
+    }
+
+    /** Código del producto nuevo: el último código numérico + 1, con 7 dígitos (igual que Nuevo producto en Compras). */
+    public static function siguienteCodigo(): string
+    {
+        $ultimo = (int) \Illuminate\Support\Facades\DB::connection('delphi')->table('items')->selectRaw('MAX(CAST(item AS UNSIGNED)) AS m')->value('m');
+
+        return str_pad((string) ($ultimo + 1), 7, '0', STR_PAD_LEFT);
     }
 
     public static function getPages(): array

@@ -14,10 +14,13 @@
 |--------|------|--------------|--------|
 | POS / Punto de Venta | Filament Page (Livewire) | invo1, invo2, cajareg, items, itemsdepo | ✅ Completo |
 | Dashboard Analytics | Widgets Filament | invo1, gastos, dev_cliente1, cuentas_acobrar | ✅ Completo |
-| Clientes | Resource | cliente | ✅ Completo |
+| Clientes | Resource | cliente (+ departamentos, distritos, ciudad) | ✅ Completo |
+| Proveedores | Resource (grupo Compras) | proveedor | ✅ Completo |
+| Facturación electrónica | POS + Resource + comando | timbrado, invo1, factura1 (+ factura_config, facturas_electronicas locales) | ✅ Completo |
 | Productos / Ítems | Resource | items, itemsdepo, deposito, proveedor, itemsimage, items_ficha (opcional) | ✅ Completo |
 | Usuarios | Resource | users (local) | ✅ Completo |
 | Empresas | Resource (superadmin) | empresas (local) | ✅ Completo |
+| Pedidos de la tienda | Resource | tienda_pedidos (local) → invo1, invo2, cajareg al generar la venta | ✅ Completo |
 
 ### Tablas Delphi creadas para la web
 - `items_ficha` (ficha comercial: marca, contenido, descripcion, beneficios, modo_uso, ingredientes, tipo_piel, tonos JSON, advertencias, destacado, mod_fecha; `item` único = `items.item`). La creamos para la web, también se puede completar desde Delphi y **su existencia es opcional por base**: verificar siempre con `FichaProducto::tablaExiste()` y, si falta, caer en `items.descr1`. Es latin1 (el modelo `ItemFicha` limpia lo que no entra en latin1). No se usa `itemsobs` (son observaciones internas de compra). La ficha nunca expone costos.
@@ -36,6 +39,40 @@
 
 - Caja → **Consulta de cobros** (`ConsultaCobrosPage`, `Services/Caja/CobrosRealizados`, mismo módulo `cobros`): cobros ya registrados en `cajareg` enlazados a su venta (también los del POS con caja), con resumen por forma de pago, búsqueda, período y botón **Reimprimir** (ticket de la venta con la forma de pago real; si fue mixto lo detalla).
 
+### Tienda online → pedidos (módulo `pedidos_tienda`)
+- En Tienda online el administrador elige qué hace el carrito (`ecom_config.modo_carrito`): **whatsapp** (arma el mensaje, como siempre; sin número no hay carrito) o **pedido** (el cliente deja sus datos y el pedido queda registrado; no necesita WhatsApp).
+- El pedido vive en tablas **locales** (`tienda_pedidos`, `tienda_pedido_items`), con precios del sistema (nunca los del navegador) y código `WEB-00001` por empresa. **No toca Delphi ni el stock.** El cliente ve su pedido en `/tienda/{slug}/pedido/{token}`.
+- Ventas → **Pedidos de la tienda** (`TiendaPedidoResource`, servicio `Services/Tienda/PedidosTienda`): el vendedor revisa y toca **Generar venta**. Con módulo de caja se cobra en el momento (elige efectivo/transferencia/tarjeta); sin módulo la venta queda pendiente de cobro (flag 4 sin `cajanr`) y la cajera la cobra en Caja → Cobros. En ambos casos recién ahí se descuenta el stock.
+- La venta en Delphi la arma `Services/Ventas/VentaDelphi` (compartido con los pedidos de WhatsApp).
+
+### Compras (módulo `compras`, grupo de menú Compras)
+- **Nueva compra** (`NuevaCompraPage`) y **Compras realizadas** (`CompraResource`, detalle y anular); lógica en `Services/Compras/RegistroCompra`. Tablas Delphi `compra1` / `compra2`.
+- Los **triggers** hacen el trabajo: `compra1` genera `compnr`; `compra2` al insertar suma stock (items, itemsdepo, itemsmov, `stk_contable` solo con comprobante) y **pisa en items** costo, precios 1-6, IVA, descripción, unidad, etc. con lo que trae el renglón → la web copia en cada renglón los datos actuales del producto y solo cambia cantidad, costo y precios 1-3.
+- Contado: `tipo_compra='1'`, saldo 0; efectivo (`forma_pago='1'`) → egreso en `caja_central_movimientos` (MyISAM: no entra en rollback); transferencia (`'2'`) → `banco_mov` tipo S (trigger descuenta `banco_cuenta.saldo`). Crédito: `tipo_compra='2'`, saldo = total, `fecha_vncto`.
+- La web **no toca `proveedor.deuda`** al guardar (decisión del dueño). Las compras web llevan `pc_id='WB'`; al anularlas se compensa la resta que hace el trigger de `compra1`. Al anular una transferencia se devuelve a mano el saldo de la cuenta (el trigger borra `banco_mov` sin devolverlo). No se anula un crédito con pagos.
+- "Nuevo producto" en la compra crea el item (stock 0, código = último numérico + 1 con 7 dígitos) y lo agrega.
+
+### Clientes y proveedores
+- `ClienteResource` / `ProveedorResource` guardan con `Services/Terceros/RegistroCliente` / `RegistroProveedor` (nunca con el modelo directo). Módulos `clientes` y `proveedores`.
+- RUC de Paraguay: `App\Support\Ruc` (DV módulo 11, se guarda `base-dv`). `Services/Terceros/Documento` traduce tipo + número a las columnas de Delphi: RUC → `contribuyente=1`, `ruc_dv`, `tipo_contribuyente` (2 si es jurídica); cédula/pasaporte → `ruc = identidad = número`, `contribuyente=0`, `tipo_documento` SIFEN (1/2/3, 5 sin documento). La factura electrónica (Delphi) lee `contribuyente`, `identidad`, `departamento`, `distrito`, `cod_ciudad`, `numero_casa`.
+- No se repite un documento (busca con y sin DV); al editar solo se controla si cambió (hay duplicados viejos en las bases). Código nuevo = `nro` siguiente con 4 dígitos (clientes) o 3 (proveedores), saltando los usados — lo usan también el POS y `VentaDelphi`.
+- No se borra con ventas/compras/pagos/saldo (o el cliente OCASIONAL): se desactiva (`activo=0`).
+- Consulta del RUC a turuc.com.py (`Services/Terceros/ConsultaRuc`): solo si la empresa activó `empresas.consulta_ruc` (Configuraciones → Clientes); URL fija, 40 consultas/hora por usuario, un fallo nunca bloquea.
+- En Nueva compra el selector de proveedor permite crear uno nuevo (`ProveedorResource::campos()`).
+
+### Facturación electrónica (API propia: proyecto `C:\proyectos\Inforsys_factura`, https://factura.inforsyspdv.com/api/<empresa>)
+- Configuraciones → **Facturación electrónica** (`factura_config`, local, por empresa): empresa en la API, API key (cifrada), establecimiento, punto, formato del KuDE, botón Probar conexión. Contrato: `docs/api-referencia.md` de ese proyecto (validación estricta: no mandar campos de más).
+- POS (los tres tipos): selector **Ticket / Factura** (`partials/pos-comprobante`); con cliente con RUC válido pasa solo a Factura, a mano se respeta hasta cambiar de cliente. Factura exige RUC válido (con guion; sin guion solo si `ruc_dv` está aparte) y productos con IVA 5/10 (la API no admite exentas); se valida en el servidor antes de guardar la venta.
+- `Services/Facturacion/EmisionFactura`: numeración en la tabla Delphi **`timbrado`** (fila `nro_sucursal` = establecimiento, `nro_expedicion` = punto; `secuencia_actual` = PRÓXIMO número), saltea números ya usados (invo1.nro_factura / DOCUMENT_EXISTS de la API). Al enviarse deja invo1 como Delphi (nro_factura, cdc, estado_fac=1, imp_factura=1, grabada5/10, fecha_fac) + fila en `factura1`. 422 → ERROR y libera el número; sin respuesta → SIN_CONFIRMAR y se reenvía el MISMO JSON (idempotente).
+- `facturas_electronicas` (local) guarda cada envío; Ventas → **Facturas electrónicas** (módulo `facturacion`): estado, PDF (`/factura-electronica/{id}/kude`, el servidor lo pide a la API), reintentar, consultar estado.
+- Comando `facturas:estado` (scheduler cada minuto; en el VPS hace falta el cron `* * * * * php artisan schedule:run`): consulta `/de/estado` y deja invo1.estado_fac = 2 al aprobarse.
+- Decisión del dueño: la factura va siempre como **contado en efectivo** (aunque se cobre con tarjeta o transferencia), **solo productos gravados** (5/10, sin exentas) y **sin anulación** desde la web por ahora.
+- El alta de cliente del POS (`partials/pos-cliente-ruc`) valida el RUC, avisa si ya existe y consulta la SET si la empresa lo activó.
+
+### Venta por metro / cantidad y precio (`empresas.venta_por_medida`)
+- Configuraciones → Ventas → «Pedir cantidad y precio (venta por metro)». No es un tipo de POS: funciona en los tres (`partials/pos-medida`, bottom sheet en celular, centrada en PC). Cada producto abre la ventana de cantidad y precio (`PosPage::abrirMedida` / `confirmarMedida`; precio mínimo por usuario y stock validados en el servidor).
+- Unidad `Metro` (`PosPage::esMetro`, `items.unit`): se cargan m², se vende por **caja cerrada** con `items.pack` = m² por caja (sin pack no se vende). En invo2 va en **metros** (qty = cajas × pack, precio por m²), igual que el stock. Productos → «Unidad de venta» carga unit y pack.
+
 ### Tipos de punto de venta (`empresas.tipo`)
 - `general` → `pos-page`, `supermercado` → `pos-page-minimal`, `catalogo` → `pos-page-catalogo` (Catálogo / Boutique: grilla con fotos y ficha del producto). Lista en `PosPage::TIPOS`; el administrador de cada empresa lo elige en Configuraciones → Ventas. Cada tipo tiene su propia vista y comparte la lógica de `PosPage`; un cambio en un tipo no debe tocar a los demás.
 
@@ -47,8 +84,8 @@
 - **Cuentas por Cobrar** — Tabla `cuentas_acobrar`, deudas por cliente, vencimientos, marcar pagos.
 
 ### Media Prioridad
-- **Proveedores** — CRUD o lectura de tabla `proveedor` (ya existe en Delphi).
-- **Compras** — Historial de `compra1`, similar al módulo de ventas.
+- ~~Proveedores~~ — hecho (ver Clientes y proveedores).
+- ~~Compras~~ — hecho (ver sección Compras).
 - **Gastos** — Registro de `gastos` directamente desde la app.
 
 ### Utilidades

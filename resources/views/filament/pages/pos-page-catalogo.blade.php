@@ -1869,8 +1869,13 @@ body.pos-keyboard-visible .pos-left::after {
                     <div class="cart-row"
                         data-cart-idx="{{ $i }}"
                         tabindex="0"
+                        @if($this->ventaPorMedida())
+                        @click="$wire.editarMedida({{ $i }})"
+                        @keydown.enter.prevent="$wire.editarMedida({{ $i }})"
+                        @else
                         @click="openEdit({{ $i }}, {{ $item['qty'] }}, {{ $item['precio'] }}, '{{ addslashes($item['descr']) }}', {{ $item['stock_depo'] }})"
                         @keydown.enter.prevent="openEdit({{ $i }}, {{ $item['qty'] }}, {{ $item['precio'] }}, '{{ addslashes($item['descr']) }}', {{ $item['stock_depo'] }})"
+                        @endif
                         @keydown.delete.prevent="$wire.removeFromCart({{ $i }})"
                         @keydown.arrow-down.prevent="focusCartItem({{ $i + 1 }})"
                         @keydown.arrow-up.prevent="{{ $i === 0 ? '$refs.search.focus()' : 'focusCartItem(' . ($i - 1) . ')' }}"
@@ -1887,13 +1892,13 @@ body.pos-keyboard-visible .pos-left::after {
                         {{-- Información del producto --}}
                         <div style="flex:1;min-width:0;">
                             <p style="font-size:.82rem;font-weight:600;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" class="dark:text-gray-100">{{ $item['descr'] }}</p>
-                            <p style="font-size:.68rem;color:#9ca3af;">{{ $item['item'] }} · x{{ $item['qty'] }}</p>
+                            <p style="font-size:.68rem;color:#9ca3af;">{{ $item['item'] }} · @if(isset($item['cajas'])){{ $item['cajas'] }} caja(s) · {{ \App\Filament\Pages\PosPage::numero($item['qty']) }} m² @else x{{ $item['qty'] }} @endif</p>
                         </div>
 
                         {{-- Precio --}}
                         <div style="text-align:right;flex-shrink:0;">
                             <p style="font-size:.82rem;font-weight:800;color:#0047AB;">Gs.&nbsp;{{ number_format($item['precio'] * $item['qty'], 0, ',', '.') }}</p>
-                            <p style="font-size:.68rem;color:#9ca3af;">c/u&nbsp;{{ number_format($item['precio'], 0, ',', '.') }}</p>
+                            <p style="font-size:.68rem;color:#9ca3af;">{{ isset($item['cajas']) ? 'm²' : 'c/u' }}&nbsp;{{ number_format($item['precio'], 0, ',', '.') }}</p>
                         </div>
 
                         {{-- Botón eliminar --}}
@@ -2896,4 +2901,5 @@ function posClienteCombo() {
 
 </script>
 
+    @include('filament.pages.partials.pos-medida')
 </x-filament-panels::page>
