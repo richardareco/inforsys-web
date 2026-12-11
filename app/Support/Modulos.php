@@ -17,10 +17,14 @@ class Modulos
         'ventas'           => ['Ventas (POS)', 'Ventas', 'Punto de venta'],
         'historial_ventas' => ['Ventas realizadas', 'Ventas', 'Consultar e imprimir ventas hechas'],
         'presupuestos'     => ['Presupuestos', 'Ventas', 'Crear y consultar presupuestos'],
+        'facturacion'      => ['Facturas electrónicas', 'Ventas', 'Ver el estado en SIFEN, reimprimir y reintentar las facturas electrónicas'],
+        'pedidos_tienda'   => ['Pedidos de la tienda online', 'Ventas', 'Revisar los pedidos del catálogo web y generar la venta'],
         'whatsapp'         => ['WhatsApp: conversaciones, pedidos y cotizaciones', 'Ventas', 'Atender chats y gestionar pedidos del agente'],
         'ecommerce'        => ['Tienda online (catálogo web)', 'E-commerce', 'Administradores: configurar la tienda. Vendedores: copiar y abrir el link para enviárselo a un cliente'],
         'clientes'         => ['Clientes', 'Catálogo', 'Alta y consulta de clientes'],
         'productos'        => ['Productos / Ítems', 'Catálogo', 'Consulta y edición de productos'],
+        'proveedores'      => ['Proveedores', 'Compras', 'Alta, edición y consulta de proveedores'],
+        'compras'          => ['Compras de mercaderías', 'Compras', 'Registrar compras a proveedores (suma stock) y consultarlas o anularlas'],
         'cobros'           => ['Caja: cobros', 'Caja', 'Cobrar las ventas que el vendedor dejó pendientes de cobro'],
         'cierre_caja'      => ['Cierre de caja', 'Caja', 'Resumen y cierre diario de caja'],
         'reportes'         => ['Informes', 'Informes', 'Informes de ventas, compras, ganancias, stock, caja y financieros'],
@@ -51,7 +55,7 @@ class Modulos
         return match ($rol) {
             'administrador' => array_keys(self::LISTA),
             'cajero'        => ['ventas', 'cobros', 'clientes', 'productos', 'cierre_caja'],
-            default         => ['ventas', 'dashboard', 'ecommerce', 'clientes', 'productos'],
+            default         => ['ventas', 'dashboard', 'ecommerce', 'pedidos_tienda', 'clientes', 'productos'],
         };
     }
 
@@ -88,10 +92,13 @@ class Modulos
             ['ventas', \App\Filament\Pages\PosPage::class],
             ['historial_ventas', \App\Filament\Resources\HistorialVentasResource::class],
             ['presupuestos', \App\Filament\Resources\PresupuestoResource::class],
+            ['pedidos_tienda', \App\Filament\Resources\TiendaPedidoResource::class],
             ['whatsapp', \App\Filament\Pages\ConversacionesWhatsAppPage::class],
             ['clientes', \App\Filament\Resources\ClienteResource::class],
             ['productos', \App\Filament\Resources\ItemResource::class],
             ['cobros', \App\Filament\Pages\CobrosPage::class],
+            ['compras', \App\Filament\Resources\CompraResource::class],
+            ['proveedores', \App\Filament\Resources\ProveedorResource::class],
             ['cierre_caja', \App\Filament\Pages\CierreCajaPage::class],
             ['reportes', \App\Filament\Pages\Informes\InformeVentasPage::class],
             ['metas', \App\Filament\Resources\MetaResource::class],

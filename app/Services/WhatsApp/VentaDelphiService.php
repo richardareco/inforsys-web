@@ -6,7 +6,7 @@ use App\Models\Empresa;
 use App\Models\User;
 use App\Models\WaAgenteConfig;
 use App\Models\WaPedido;
-use Illuminate\Support\Facades\DB;
+use App\Services\Ventas\VentaDelphi;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -64,141 +64,25 @@ class VentaDelphiService
     /** @return array{0: string, 1: string} [invnr, custnr] */
     private function registrarVenta(WaPedido $pedido, ?User $user): array
     {
-        // Solo se reconecta si la conexión apunta a otra base (el middleware ya la deja lista en el panel)
-        if (config('database.connections.delphi.database') !== $this->empresa->db_name) {
-            DB::purge('delphi');
-            config(['database.connections.delphi.database' => $this->empresa->db_name]);
-        }
-        $db = DB::connection('delphi');
+        $venta  = new VentaDelphi($this->empresa);
+        $config = WaAgenteConfig::where('empresa_id', $this->empresa->id)->first();
 
-        $config   = WaAgenteConfig::where('empresa_id', $this->empresa->id)->first();
-        // Mismos depósitos que usa el catálogo para mostrar stock (sin configurar = todos, en orden)
-        $depos = array_values(array_filter((array) ($config?->depositos ?? [])))
-            ?: $db->table('deposito')->orderBy('deponr')->pluck('deponr')->map(fn ($d) => (string) $d)->all()
-            ?: ['D01'];
-        $sinStock = (bool) ($this->empresa->permitir_venta_sin_stock ?? false);
-        $conCaja  = (bool) ($this->empresa->modulo_caja_enabled ?? true);
+        $items = $pedido->items->map(fn ($it) => [
+            'item' => $it->item, 'descr' => $it->descr, 'cantidad' => (float) $it->cantidad, 'precio' => (float) $it->precio,
+        ])->all();
 
-        $personal = (string) $user?->personal_id;
-        $pernr = $personal !== '' && $db->table('personal')->where('pernr', $personal)->exists()
-            ? $personal
-            : (string) $db->table('personal')->orderBy('pernr')->value('pernr');
+        // Mismos depósitos que usa el catálogo del agente para mostrar stock (sin configurar = todos, en orden).
+        // Con el módulo de caja el pedido pagado se cobra con la forma de pago que eligió el cliente.
+        $r = $venta->registrar(
+            $items,
+            (float) $pedido->total,
+            ['nombre' => $pedido->nombre_cliente, 'telefono' => $pedido->telefono, 'direccion' => $pedido->direccion_entrega, 'ruc' => $pedido->ruc],
+            $user,
+            (array) ($config?->depositos ?? []),
+            (string) $pedido->forma_pago,
+            'Cliente WhatsApp',
+        );
 
-        $invnr = null;
-        $custnr = null;
-
-        $db->transaction(function () use ($pedido, $db, $depos, $sinStock, $conCaja, $pernr, &$invnr, &$custnr) {
-            $custnr = $this->clienteDelphi($db, $pedido);
-            $hoy    = today()->toDateString();
-            $hora   = now()->format('H:i:s');
-
-            // Líneas con el depósito del que sale cada cantidad (bloquea las filas de stock)
-            $lineas = [];
-            $costoTotal = 0.0;
-            foreach ($pedido->items as $it) {
-                $costo = (float) $db->table('items')->where('item', $it->item)->value('costo');
-                $restante = (float) $it->cantidad;
-
-                foreach ($depos as $i => $depo) {
-                    if ($restante <= 0) {
-                        break;
-                    }
-                    $disp  = (float) $db->table('itemsdepo')->where('item', $it->item)->where('depo', $depo)->lockForUpdate()->value('qty');
-                    $ultimo = $i === array_key_last($depos);
-                    $toma  = $sinStock && $ultimo ? $restante : min($restante, max($disp, 0));
-                    if ($toma > 0) {
-                        $lineas[] = ['item' => $it->item, 'descr' => $it->descr, 'depo' => $depo, 'qty' => $toma, 'precio' => (float) $it->precio, 'costo' => $costo];
-                        $restante -= $toma;
-                    }
-                }
-
-                if ($restante > 0.0005) {
-                    throw new ReglaDeNegocio("No hay stock suficiente de {$it->descr} para generar la venta (faltan " . rtrim(rtrim(number_format($restante, 3, '.', ''), '0'), '.') . ').');
-                }
-                $costoTotal += $costo * (float) $it->cantidad;
-            }
-
-            // 1. Cabecera
-            $db->table('invo1')->insert([
-                'total'       => $pedido->total,
-                'totalv'      => $pedido->total,
-                'ctotal'      => $costoTotal,
-                'flag'        => '4',
-                'fecha'       => $hoy,
-                'hora'        => $hora,
-                'pernr'       => $pernr,
-                'custnr'      => $custnr,
-                'depo'        => $depos[0],
-                'saldo'       => 0,
-                'sta_num'     => '01',
-                'sucursal_id' => 1,
-            ]);
-
-            $invnr = (string) $db->table('invo1')
-                ->where('fecha', $hoy)->where('hora', $hora)->where('pernr', $pernr)->where('custnr', $custnr)->where('total', $pedido->total)
-                ->orderByRaw('invnr DESC')->value('invnr');
-
-            // 2. Detalle y 3. stock
-            foreach ($lineas as $l) {
-                $db->table('invo2')->insert([
-                    'invnr' => $invnr, 'item' => $l['item'], 'descr' => $l['descr'], 'depo' => $l['depo'],
-                    'qty' => $l['qty'], 'precio' => $l['precio'], 'costo' => $l['costo'], 'flag' => '3', 'fecha' => $hoy,
-                ]);
-                $db->table('items')->where('item', $l['item'])->decrement('stock', $l['qty']);
-                $db->table('itemsdepo')->where('item', $l['item'])->where('depo', $l['depo'])->decrement('qty', $l['qty']);
-            }
-
-            // 4. Cobro en caja (si el módulo está activo)
-            if ($conCaja) {
-                $db->table('cajareg')->insert([
-                    'fecha' => $hoy, 'totalus' => $pedido->total, 'total' => $pedido->total,
-                    'paygs' => $pedido->forma_pago === 'efectivo' ? $pedido->total : 0,
-                    'paytr' => $pedido->forma_pago === 'transferencia' ? $pedido->total : 0,
-                    'paytj' => 0, 'ctotal' => $costoTotal, 'sta_num' => '01', 'op' => 'PC', 'flag' => 1, 'tipo_moneda' => 'GS',
-                ]);
-                $nro    = $db->getPdo()->lastInsertId();
-                $cajanr = $db->table('cajareg')->where('nro', $nro)->value('cajanr');
-                $db->table('invo1')->where('invnr', $invnr)->update(['cajanr' => $cajanr]);
-            }
-        });
-
-        return [$invnr, (string) $custnr];
-    }
-
-    /** Cliente del sistema: por RUC, luego por teléfono; si no existe se crea con los datos del pedido. */
-    private function clienteDelphi($db, WaPedido $pedido): string
-    {
-        if (trim((string) $pedido->ruc) !== '') {
-            $c = $db->table('cliente')->where('ruc', trim($pedido->ruc))->first();
-            if ($c) {
-                return (string) $c->custnr;
-            }
-        }
-
-        $tel = preg_replace('/\D+/', '', (string) $pedido->telefono);
-        $fin = substr($tel, -9);
-        if (strlen($fin) >= 8) {
-            foreach (['telef1', 'telef2', 'telef3', 'celular1', 'celular2'] as $col) {
-                $c = $db->table('cliente')
-                    ->whereRaw("REPLACE(REPLACE(REPLACE(REPLACE(REPLACE({$col}, ' ', ''), '-', ''), '+', ''), '(', ''), ')', '') LIKE ?", ['%' . $fin])
-                    ->first();
-                if ($c) {
-                    return (string) $c->custnr;
-                }
-            }
-        }
-
-        $max = (int) $db->table('cliente')->selectRaw('MAX(CAST(custnr AS UNSIGNED)) AS m')->value('m');
-        $nuevo = (string) ($max + 1);
-
-        $db->table('cliente')->insert([
-            'custnr'   => $nuevo,
-            'custname' => mb_substr((string) ($pedido->nombre_cliente ?: 'Cliente WhatsApp'), 0, 50),
-            'addr'     => $pedido->direccion_entrega ? mb_substr($pedido->direccion_entrega, 0, 80) : null,
-            'telef1'   => $tel !== '' ? '+' . $tel : null,
-            'ruc'      => $pedido->ruc ?: null,
-        ]);
-
-        return $nuevo;
+        return [$r['invnr'], $r['custnr']];
     }
 }

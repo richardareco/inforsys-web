@@ -10,6 +10,7 @@ use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -139,7 +140,10 @@ class TiendaOnlinePage extends Page implements HasForms
             . ($sinFoto > 0 ? " · <span style='color:#b45309'>{$sinFoto} sin foto</span>" : '')
             . " · <b>{$r['con_stock']}</b> con stock.<br><span style='opacity:.7;font-size:.85em'>Se publican los productos que tienen una categoría registrada. El nombre es la descripción del producto y el texto de detalle sale de “Descr. 1”.</span>";
 
-        if ($this->config()->whatsappDigitos() === '') {
+        if ($this->config()->carrito_activo && $this->config()->modoCarrito() === 'whatsapp' && $this->config()->whatsappDigitos() === '') {
+            $html .= "<div style='margin-top:.7rem;padding:.6rem .9rem;border-radius:.7rem;background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-size:.9em'>"
+                . '⚠️ El carrito está en modo <b>WhatsApp</b> pero falta el número: mientras no lo cargues, el carrito no aparece en la tienda. Cargalo en Contacto o elegí “Generar un pedido en el sistema”.</div>';
+        } elseif ($this->config()->whatsappDigitos() === '') {
             $html .= "<div style='margin-top:.7rem;padding:.6rem .9rem;border-radius:.7rem;background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-size:.9em'>"
                 . '⚠️ Falta cargar el <b>WhatsApp</b> (sección Contacto): sin número, los botones “Consultar por WhatsApp” no aparecen en la tienda.</div>';
         }
@@ -196,8 +200,19 @@ class TiendaOnlinePage extends Page implements HasForms
             ]),
 
             Section::make('Qué se muestra en el catálogo')->columns(2)->schema([
-                Toggle::make('carrito_activo')->label('Carrito de compras')->columnSpanFull()
-                    ->helperText('Los clientes arman su pedido en la tienda y lo envían por WhatsApp. Necesita el WhatsApp cargado en Contacto. Apagado: queda solo el botón “Consultar por WhatsApp” de cada producto.'),
+                Toggle::make('carrito_activo')->label('Carrito de compras')->columnSpanFull()->live()
+                    ->helperText('Los clientes arman su pedido en la tienda. Apagado: queda solo el botón “Consultar por WhatsApp” de cada producto.'),
+                Radio::make('modo_carrito')->label('¿Qué hace el carrito al finalizar la compra?')->columnSpanFull()
+                    ->options([
+                        'pedido'   => 'Generar un pedido en el sistema',
+                        'whatsapp' => 'Enviar el pedido por WhatsApp',
+                    ])
+                    ->descriptions([
+                        'pedido'   => 'El cliente deja sus datos y el pedido queda pendiente en Ventas → Pedidos de la tienda. No toca el stock: el vendedor lo revisa y genera la venta (con caja se cobra en el momento; sin caja queda para cobrar en Caja → Cobros).',
+                        'whatsapp' => 'Se abre WhatsApp con el resumen del carrito listo para enviar. Necesita el WhatsApp cargado en Contacto. No se registra nada en el sistema.',
+                    ])
+                    ->default('whatsapp')->required()
+                    ->visible(fn ($get) => (bool) $get('carrito_activo')),
                 Toggle::make('mostrar_ficha')->label('Mostrar la información del producto')->columnSpanFull()
                     ->helperText('Muestra en la página de cada producto la marca, beneficios, modo de uso, tonos y las secciones extra que cargaste en Productos → Información del producto. Solo aparece lo que completaste.'),
                 Toggle::make('mostrar_precios')->label('Mostrar precios')->helperText('Apagado: se muestra “Consultar precio”.'),
@@ -249,6 +264,9 @@ class TiendaOnlinePage extends Page implements HasForms
         $data['slug'] = $slug;
         if (empty($data['mostrar_mayorista'])) {
             $data['mayorista_min_unidades'] = null;
+        }
+        if (!in_array($data['modo_carrito'] ?? null, ['pedido', 'whatsapp'], true)) {
+            unset($data['modo_carrito']);   // carrito apagado: el campo no se muestra y se conserva lo elegido
         }
         unset($data['categorias_visibles'], $data['resumen']);
 

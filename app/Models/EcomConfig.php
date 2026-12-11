@@ -14,7 +14,7 @@ class EcomConfig extends Model
     protected $fillable = [
         'empresa_id', 'activo', 'slug', 'nombre', 'eslogan', 'texto_inicio', 'logo', 'portada', 'color', 'anuncio_activo', 'anuncios', 'anuncio_fondo', 'anuncio_color_texto',
         'whatsapp', 'instagram', 'facebook', 'direccion', 'horarios',
-        'mostrar_precios', 'mostrar_mayorista', 'mayorista_min_unidades', 'mostrar_stock', 'mostrar_sin_stock', 'carrito_activo', 'mostrar_ficha',
+        'mostrar_precios', 'mostrar_mayorista', 'mayorista_min_unidades', 'mostrar_stock', 'mostrar_sin_stock', 'carrito_activo', 'modo_carrito', 'mostrar_ficha',
         'categorias_ocultas', 'depositos', 'por_pagina', 'mensaje_whatsapp', 'seo_titulo', 'seo_descripcion',
     ];
 
@@ -87,10 +87,21 @@ class EcomConfig extends Model
         return $n === '' ? null : 'https://wa.me/' . $n . ($texto ? '?text=' . rawurlencode($texto) : '');
     }
 
-    /** El carrito solo tiene sentido si hay un WhatsApp al que enviar el pedido. */
+    /** Qué hace el carrito al finalizar: 'pedido' (queda registrado en el sistema) o 'whatsapp' (arma el mensaje). */
+    public function modoCarrito(): string
+    {
+        return $this->modo_carrito === 'pedido' ? 'pedido' : 'whatsapp';
+    }
+
+    public function generaPedidos(): bool
+    {
+        return $this->carritoDisponible() && $this->modoCarrito() === 'pedido';
+    }
+
+    /** El carrito necesita a dónde mandar el pedido: al sistema, o a un WhatsApp cargado. */
     public function carritoDisponible(): bool
     {
-        return $this->carrito_activo && $this->whatsappDigitos() !== '';
+        return $this->carrito_activo && ($this->modoCarrito() === 'pedido' || $this->whatsappDigitos() !== '');
     }
 
     /** Mensajes de la barra de anuncios (uno por línea, sin vacíos). */

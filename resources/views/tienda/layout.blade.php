@@ -9,7 +9,7 @@
     $cfgCarrito = [
         'slug' => $t->slug, 'base' => $base, 'api' => $base . '/carrito', 'nombre' => $nombre, 'whatsapp' => $t->whatsappDigitos(),
         'precios' => (bool) $t->mostrar_precios, 'mayoristaMin' => ($t->mostrar_mayorista && (int) $t->mayorista_min_unidades >= 2) ? (int) $t->mayorista_min_unidades : 0,
-        'maxProductos' => 30,
+        'maxProductos' => 30, 'modo' => $t->modoCarrito(), 'pedido' => $base . '/pedido', 'direccion' => (string) $t->direccion,
     ];
     $anuncios = $t->lineasAnuncio();
     if ($anuncios) {
@@ -190,6 +190,20 @@
         .cart-sec { display: flex; gap: .6rem; margin-top: .7rem; }
         .cart-sec button { flex: 1; background: none; border: 1px solid var(--bd); border-radius: 999px; padding: .55rem; font-size: .82rem; color: var(--mu); cursor: pointer; font-weight: 600; }
         .cart-ok { margin-top: .7rem; background: #ecfdf5; color: #047857; border-radius: .8rem; padding: .6rem .8rem; font-size: .8rem; line-height: 1.35; }
+        .cart-form { display: grid; gap: .75rem; }
+        .cart-form label { display: grid; gap: .3rem; font-size: .8rem; font-weight: 700; color: var(--tx); }
+        .cart-form label small { font-weight: 500; color: var(--mu); }
+        .cart-form input, .cart-form textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--bd); border-radius: .7rem; padding: .65rem .8rem; font: inherit; font-size: .95rem; background: #fff; color: var(--tx); }
+        .cart-form input:focus, .cart-form textarea:focus { outline: 2px solid var(--c); outline-offset: 0; border-color: transparent; }
+        .cart-form textarea { resize: vertical; min-height: 3.6rem; }
+        .cart-form .opciones { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+        .cart-form .op { display: flex; align-items: center; gap: .45rem; border: 1px solid var(--bd); border-radius: .7rem; padding: .6rem .7rem; font-weight: 600; font-size: .85rem; cursor: pointer; }
+        .cart-form .op:has(input:checked) { border-color: var(--c); box-shadow: 0 0 0 1px var(--c) inset; }
+        .cart-form .op input { width: auto; margin: 0; accent-color: var(--c); }
+        .cart-form .titulo { font-size: 1rem; font-weight: 800; }
+        .cart-form .trampa { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+        .cart-err { margin-bottom: .7rem; background: #fef2f2; color: #b91c1c; border-radius: .8rem; padding: .6rem .8rem; font-size: .82rem; line-height: 1.35; }
+        .cart-volver { background: none; border: 0; color: var(--mu); font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; padding: 0 0 .6rem; }
         .cart-vacio { text-align: center; color: var(--mu); padding: 3.5rem 1rem; }
         .cart-vacio b { display: block; color: var(--tx); font-size: 1.05rem; margin-bottom: .3rem; }
         .toast { position: fixed; left: 50%; bottom: 1.4rem; transform: translate(-50%, 2rem); background: #111827; color: #fff; padding: .7rem 1.1rem; border-radius: 999px; font-size: .9rem; font-weight: 600; opacity: 0; pointer-events: none; transition: all .25s; z-index: 70; display: flex; gap: .9rem; align-items: center; max-width: calc(100% - 2rem); }
@@ -304,6 +318,9 @@
         var cart = {};
         try { cart = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { cart = {}; }
         var enviado = false;
+        var paso = 'carrito', enviando = false, error = '';
+        var DKEY = 'tienda:' + CFG.slug + ':datos', datos = {};
+        try { datos = JSON.parse(localStorage.getItem(DKEY) || '{}') || {}; } catch (e) { datos = {}; }
 
         var gs = function (n) { return 'Gs. ' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
         var limpio = function (t) { return String(t || '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); };
@@ -365,6 +382,8 @@
             var cuerpo = $('#cart-lista'), pie = $('#cart-pie'); if (!cuerpo) return;
             cuerpo.textContent = ''; pie.textContent = '';
             var items = lista();
+            if (paso === 'datos' && activos().length) { dibujarDatos(cuerpo, pie); return; }
+            paso = 'carrito';
             if (!items.length) {
                 var v = el('div', 'cart-vacio'); v.appendChild(el('b', '', 'Tu carrito está vacío')); v.appendChild(document.createTextNode('Agregá productos con el botón +'));
                 cuerpo.appendChild(v); return;
@@ -400,14 +419,116 @@
             var hay = activos().length > 0;
             var r = el('div', 'cart-res'); r.appendChild(el('span', '', activos().length + (activos().length === 1 ? ' producto' : ' productos') + ' · ' + activos().reduce(function (s, i) { return s + i.q; }, 0) + ' unidades')); pie.appendChild(r);
             if (CFG.precios && total() > 0) { var t = el('div', 'cart-tot'); t.appendChild(el('span', '', 'Total estimado')); t.appendChild(el('span', '', gs(total()))); pie.appendChild(t); }
-            pie.appendChild(el('div', 'cart-nota', 'El total y la disponibilidad finales se confirman al registrar tu pedido por WhatsApp.'));
-            var env = el('button', 'btn wa', 'Enviar pedido por WhatsApp'); env.type = 'button'; env.disabled = !hay; env.style.opacity = hay ? '' : '.5';
-            env.addEventListener('click', enviar); pie.appendChild(env);
-            if (enviado) pie.appendChild(el('div', 'cart-ok', 'Se abrió WhatsApp con tu pedido. Tocá "Enviar" allá para completarlo; después podés vaciar el carrito.'));
+            if (CFG.modo === 'pedido') {
+                pie.appendChild(el('div', 'cart-nota', 'En el siguiente paso dejás tus datos. El total y la disponibilidad finales te los confirma el vendedor.'));
+                var sig = el('button', 'btn', 'Continuar con el pedido'); sig.type = 'button'; sig.disabled = !hay; sig.style.opacity = hay ? '' : '.5';
+                sig.addEventListener('click', function () { paso = 'datos'; error = ''; dibujar(); $('#cart-lista').scrollTop = 0; });
+                pie.appendChild(sig);
+            } else {
+                pie.appendChild(el('div', 'cart-nota', 'El total y la disponibilidad finales se confirman al registrar tu pedido por WhatsApp.'));
+                var env = el('button', 'btn wa', 'Enviar pedido por WhatsApp'); env.type = 'button'; env.disabled = !hay; env.style.opacity = hay ? '' : '.5';
+                env.addEventListener('click', enviar); pie.appendChild(env);
+                if (enviado) pie.appendChild(el('div', 'cart-ok', 'Se abrió WhatsApp con tu pedido. Tocá "Enviar" allá para completarlo; después podés vaciar el carrito.'));
+            }
             var sec = el('div', 'cart-sec'), seg = el('button', '', 'Seguir comprando'), vac = el('button', '', 'Vaciar carrito');
             seg.type = vac.type = 'button'; seg.addEventListener('click', cerrar);
             vac.addEventListener('click', function () { if (confirm('¿Vaciar el carrito?')) { cart = {}; enviado = false; guardar(); } });
             sec.appendChild(seg); sec.appendChild(vac); pie.appendChild(sec);
+        }
+
+        // Paso 2 (modo pedido): datos del cliente. Se recuerdan en este navegador para la próxima compra.
+        function campo(form, etiqueta, nombre, tipo, extra) {
+            extra = extra || {};
+            var l = el('label'); l.appendChild(document.createTextNode(etiqueta));
+            if (extra.ayuda) l.appendChild(el('small', '', extra.ayuda));
+            var i = el(tipo === 'textarea' ? 'textarea' : 'input'); i.name = nombre;
+            if (tipo !== 'textarea') i.type = tipo;
+            if (extra.max) i.maxLength = extra.max;
+            if (extra.auto) i.autocomplete = extra.auto;
+            if (extra.modo) i.inputMode = extra.modo;
+            if (extra.ph) i.placeholder = extra.ph;
+            i.value = datos[nombre] || '';
+            i.addEventListener('input', function () { datos[nombre] = i.value; });
+            l.appendChild(i); form.appendChild(l);
+            return l;
+        }
+
+        function opciones(form, etiqueta, nombre, lista) {
+            var l = el('div'); l.appendChild(el('label', '', etiqueta));
+            var g = el('div', 'opciones');
+            if (!lista.some(function (o) { return o[0] === datos[nombre]; })) datos[nombre] = lista[0][0];
+            lista.forEach(function (o) {
+                var op = el('label', 'op'), r = el('input'); r.type = 'radio'; r.name = nombre; r.value = o[0]; r.checked = datos[nombre] === o[0];
+                r.addEventListener('change', function () { datos[nombre] = o[0]; dibujar(); });
+                op.appendChild(r); op.appendChild(document.createTextNode(o[1])); g.appendChild(op);
+            });
+            l.appendChild(g); form.appendChild(l);
+        }
+
+        function dibujarDatos(cuerpo, pie) {
+            var volver = el('button', 'cart-volver', '← Volver al carrito'); volver.type = 'button';
+            volver.addEventListener('click', function () { paso = 'carrito'; error = ''; dibujar(); });
+            cuerpo.appendChild(volver);
+            var f = el('form', 'cart-form'); f.id = 'cart-form'; f.noValidate = true;
+            f.appendChild(el('div', 'titulo', 'Tus datos para el pedido'));
+            campo(f, 'Nombre y apellido *', 'nombre', 'text', { max: 100, auto: 'name' });
+            campo(f, 'Teléfono / WhatsApp *', 'telefono', 'tel', { max: 30, auto: 'tel', modo: 'tel', ph: '0981 123456', ayuda: 'Te contactamos a este número para confirmar.' });
+            opciones(f, 'Entrega', 'entrega_tipo', [['retiro', 'Retiro en el local'], ['envio', 'Envío a domicilio']]);
+            if (datos.entrega_tipo === 'envio') campo(f, 'Dirección de entrega *', 'direccion_entrega', 'text', { max: 200, auto: 'street-address', ph: 'Calle, número, barrio, ciudad' });
+            else if (CFG.direccion) f.appendChild(el('div', 'cart-nota', 'Retirás en: ' + CFG.direccion));
+            opciones(f, 'Forma de pago', 'forma_pago', [['efectivo', 'Efectivo'], ['transferencia', 'Transferencia']]);
+            campo(f, 'RUC o CI (opcional)', 'ruc', 'text', { max: 20, ayuda: 'Si necesitás factura a tu nombre.' });
+            campo(f, 'Aclaraciones (opcional)', 'observacion', 'textarea', { max: 300, ph: 'Horario para recibir, referencias, etc.' });
+            var trampa = el('div', 'trampa'); trampa.setAttribute('aria-hidden', 'true');
+            var ti = el('input'); ti.name = 'web'; ti.tabIndex = -1; ti.autocomplete = 'off'; trampa.appendChild(ti); f.appendChild(trampa);
+            f.addEventListener('submit', function (e) { e.preventDefault(); pedir(); });
+            cuerpo.appendChild(f);
+
+            if (error) pie.appendChild(el('div', 'cart-err', error));
+            if (CFG.precios && total() > 0) { var t = el('div', 'cart-tot'); t.appendChild(el('span', '', 'Total estimado')); t.appendChild(el('span', '', gs(total()))); pie.appendChild(t); }
+            var b = el('button', 'btn', enviando ? 'Enviando…' : 'Confirmar pedido'); b.type = 'submit'; b.setAttribute('form', 'cart-form'); b.disabled = enviando;
+            pie.appendChild(b);
+            pie.appendChild(el('div', 'cart-nota', 'No pagás nada ahora: el vendedor te contacta para confirmar el pedido y coordinar el pago.'));
+        }
+
+        function pedir() {
+            if (enviando) return;
+            var f = $('#cart-form');
+            var trampa = f ? (f.querySelector('[name=web]') || {}).value : '';
+            var nombre = String(datos.nombre || '').trim(), tel = String(datos.telefono || '').replace(/\D/g, '');
+            error = '';
+            if (nombre.length < 3) error = 'Escribí tu nombre y apellido.';
+            else if (tel.length < 7) error = 'Escribí tu teléfono o WhatsApp para que podamos contactarte.';
+            else if (datos.entrega_tipo === 'envio' && String(datos.direccion_entrega || '').trim().length < 5) error = 'Indicá la dirección de entrega.';
+            if (error) { dibujar(); return; }
+
+            var recordar = { nombre: datos.nombre, telefono: datos.telefono, direccion_entrega: datos.direccion_entrega, ruc: datos.ruc, entrega_tipo: datos.entrega_tipo, forma_pago: datos.forma_pago };
+            try { localStorage.setItem(DKEY, JSON.stringify(recordar)); } catch (e) {}
+
+            enviando = true; dibujar();
+            fetch(CFG.pedido, {
+                method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify({
+                    nombre: datos.nombre, telefono: datos.telefono, entrega_tipo: datos.entrega_tipo, direccion_entrega: datos.entrega_tipo === 'envio' ? datos.direccion_entrega : '',
+                    forma_pago: datos.forma_pago, ruc: datos.ruc || '', observacion: datos.observacion || '', web: trampa || '',
+                    items: activos().map(function (it) { return { c: it.c, q: it.q }; })
+                })
+            }).then(function (r) {
+                return r.json().catch(function () { return null; }).then(function (j) { return { status: r.status, j: j }; });
+            }).then(function (res) {
+                var j = res.j;
+                if (j && j.ok && j.url) {
+                    cart = {}; datos.observacion = '';
+                    try { localStorage.setItem(KEY, '{}'); } catch (e) {}
+                    window.location.href = j.url;
+                    return;
+                }
+                enviando = false;
+                error = (j && j.error) || (res.status === 429 ? 'Enviaste varios pedidos seguidos. Esperá unos minutos e intentá de nuevo.' : 'No pudimos registrar tu pedido. Intentá de nuevo.');
+                dibujar();
+            }).catch(function () {
+                enviando = false; error = 'No hay conexión. Revisá tu internet e intentá de nuevo.'; dibujar();
+            });
         }
 
         // Resumen que recibe el agente: código, descripción, cantidad, precio y subtotal de cada producto

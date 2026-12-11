@@ -179,6 +179,28 @@ class CatalogoTienda
     }
 
     /**
+     * Productos de un pedido de la tienda con el precio real del sistema (aunque la tienda no muestre precios) y el
+     * precio mayorista si la tienda lo ofrece. Solo los productos publicados; el navegador nunca define el precio.
+     *
+     * @return array<string, array{nombre: string, precio: float, mayorista: ?array{precio: float, desde: int}, stock: float}>
+     */
+    public function paraPedido(array $codigos): array
+    {
+        $codigos = array_values(array_unique(array_filter(array_map(fn ($c) => mb_substr(trim((string) $c), 0, 60), $codigos))));
+        if (!$codigos) {
+            return [];
+        }
+
+        $salida = [];
+        foreach ($this->base()->whereIn('items.item', $codigos)->get() as $r) {
+            $p = $this->formatear($r);
+            $salida[$p['codigo']] = ['nombre' => $p['nombre'], 'precio' => $p['precio'], 'mayorista' => $this->mayorista($p), 'stock' => $p['stock']];
+        }
+
+        return $salida;
+    }
+
+    /**
      * Información del producto para la página pública: solo los campos de la ficha pensados para el cliente, nunca
      * costos ni stock. null si la tienda no la muestra, si el producto no tiene nada cargado o si algo falla (la ficha
      * es un extra: nunca debe tumbar la página del producto).

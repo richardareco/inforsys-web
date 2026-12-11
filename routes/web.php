@@ -24,6 +24,10 @@ Route::middleware(['auth'])->group(function () {
         ->name('caja.cobros.firma');
     Route::get('/comprobante/{invnr}/ticket', [ComprobantePdfController::class, 'ticket'])
         ->name('comprobante.ticket');
+    // PDF (KuDE) de la factura electrónica, pedido a la API desde el servidor
+    Route::get('/factura-electronica/{factura}/kude', [\App\Http\Controllers\FacturaKudeController::class, 'show'])
+        ->middleware('throttle:60,1')
+        ->name('factura.kude');
 
     // Ruta para servir imágenes de productos
     Route::get('/api/item-image/{item}/{nro?}', [ItemImageController::class, 'show'])
@@ -62,7 +66,9 @@ Route::prefix('tienda/{slug}')
             Route::get('/', [\App\Http\Controllers\TiendaController::class, 'inicio'])->name('tienda.inicio');
             Route::get('/carrito', [\App\Http\Controllers\TiendaController::class, 'carrito'])->name('tienda.carrito');
             Route::get('/producto/{codigo}', [\App\Http\Controllers\TiendaController::class, 'producto'])->where('codigo', '[^/]{1,60}')->name('tienda.producto');
+            Route::get('/pedido/{token}', [\App\Http\Controllers\TiendaPedidoController::class, 'ver'])->where('token', '[A-Za-z0-9]{32}')->name('tienda.pedido.ver');
         });
+        Route::post('/pedido', [\App\Http\Controllers\TiendaPedidoController::class, 'store'])->middleware('throttle:tienda')->name('tienda.pedido');
         Route::get('/foto/{codigo}/{nro?}', [\App\Http\Controllers\TiendaController::class, 'foto'])->middleware('throttle:tienda-fotos')
             ->where('codigo', '[^/]{1,60}')->where('nro', '[0-9]{1,10}')->name('tienda.foto');
     });
