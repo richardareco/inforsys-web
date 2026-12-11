@@ -12,8 +12,6 @@ class ListClientes extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [
-            Actions\CreateAction::make(),
-        ];
+        return [Actions\CreateAction::make()->label('Nuevo cliente')->icon('heroicon-o-plus')];
     }
 }

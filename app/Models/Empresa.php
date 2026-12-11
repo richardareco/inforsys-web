@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Empresa extends Model
 {
-    protected $fillable = ['nombre', 'db_name', 'logo', 'tipo', 'modulo_caja_enabled', 'permitir_venta_sin_stock', 'mostrar_productos_sin_stock', 'decimales_cantidad', 'decimales_precios'];
+    protected $fillable = ['nombre', 'db_name', 'logo', 'tipo', 'modulo_caja_enabled', 'permitir_venta_sin_stock', 'venta_por_medida', 'mostrar_productos_sin_stock', 'decimales_cantidad', 'decimales_precios', 'consulta_ruc'];
 
     public function users(): HasMany
     {

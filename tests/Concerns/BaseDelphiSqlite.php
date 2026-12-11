@@ -52,6 +52,8 @@ trait BaseDelphiSqlite
             $t->decimal('precio3', 14, 4)->nullable()->default(0);
             $t->decimal('stock', 11, 4)->default(0);
             $t->string('unit', 10)->nullable();
+            $t->tinyInteger('iva')->nullable()->default(0);   // como en Delphi: 0 exenta, 5 o 10
+            $t->decimal('pack', 11, 4)->nullable()->default(1);   // metros por caja en los productos por metro
         });
         $s->create('itemsdepo', function ($t) {
             $t->increments('nro');
@@ -85,6 +87,10 @@ trait BaseDelphiSqlite
             $t->string('custname', 100)->nullable();
             $t->string('ruc', 20)->nullable();
             $t->string('email', 100)->nullable();
+            $t->string('addr', 100)->nullable();
+            foreach (['telef1', 'telef2', 'telef3', 'celular1', 'celular2'] as $col) {
+                $t->string($col, 30)->nullable();
+            }
         });
         $s->create('personal', function ($t) {
             $t->increments('nro');
