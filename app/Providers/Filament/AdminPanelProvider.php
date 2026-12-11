@@ -413,6 +413,7 @@ html:not(.dark) .fi-topbar nav {
                 'Ventas',
                 'E-commerce',
                 'Caja',
+                'Compras',
                 'Informes',
                 'Configuración',
                 'Administración',
