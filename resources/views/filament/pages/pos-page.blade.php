@@ -1644,6 +1644,7 @@ body.pos-keyboard-visible .pos-left::after {
         </div>
 
         {{-- Ticket o factura electrónica --}}
+        @include('filament.pages.partials.pos-presupuesto')
         @include('filament.pages.partials.pos-comprobante', ['estilo' => 'padding:.4rem .6rem;border-top:1px solid #e5e7eb;background:white;flex-shrink:0;'])
 
         {{-- Resumen: cantidad de items y total (visible en desktop/tablet) --}}

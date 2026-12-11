@@ -1,546 +1,194 @@
+{{--
+    Nuevo / editar presupuesto. Celular: una columna y barra fija abajo con el total y Guardar.
+    PC (≥ 1024 px): cliente y productos a la izquierda, renglones y totales a la derecha.
+--}}
 <x-filament-panels::page>
 <style>
-.pres-wrap {
-    display: flex; flex-direction: column;
-    min-height: calc(100vh - 185px); gap: 0;
-}
-
-/* ─── Barra superior ─── */
-.pres-topbar {
-    display: flex; flex-direction: column; gap: .55rem;
-    padding: .65rem .85rem; background: white;
-    border: 1px solid #e5e7eb; border-radius: 1rem 1rem 0 0; border-bottom: none;
-}
-.dark .pres-topbar { background: #1f2937; border-color: #374151; }
-
-.sel-lbl { font-size: .58rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: #9ca3af; display: block; margin-bottom: .18rem; white-space: nowrap; }
-
-/* ─── Combobox de cliente ─── */
-.cliente-combo { position: relative; }
-.cliente-combo-input {
-    width: 100%; padding: .38rem 1.8rem .38rem .65rem;
-    border: 1px solid #d1d5db; border-radius: .55rem;
-    font-size: .8rem; background: #f9fafb; color: #111827; outline: none; transition: border-color .12s;
-}
-.dark .cliente-combo-input { background: #374151; border-color: #4b5563; color: #f9fafb; }
-.cliente-combo-input:focus { border-color: #6366f1; box-shadow: 0 0 0 2px rgba(99,102,241,.2); background: white; }
-.dark .cliente-combo-input:focus { background: #1f2937; }
-.cliente-combo-chevron { position: absolute; right: .5rem; top: 50%; transform: translateY(-50%); color: #9ca3af; pointer-events: none; }
-.cliente-dropdown {
-    position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 60;
-    background: white; border: 1.5px solid #6366f1; border-radius: .65rem;
-    max-height: 220px; overflow-y: auto;
-    box-shadow: 0 8px 24px rgba(0,0,0,.15);
-}
-.dark .cliente-dropdown { background: #1f2937; border-color: #4f46e5; }
-.cliente-option {
-    display: flex; align-items: center; justify-content: space-between; gap: .5rem;
-    padding: .5rem .85rem; border-bottom: 1px solid #f3f4f6; cursor: pointer; transition: background .08s;
-}
-.dark .cliente-option { border-color: #374151; }
-.cliente-option:last-child { border-bottom: none; }
-.cliente-option:hover, .cliente-option.hl { background: #f5f3ff; }
-.dark .cliente-option:hover, .dark .cliente-option.hl { background: rgba(99,102,241,.12); }
-
-/* ─── Fila de búsqueda de ítem ─── */
-.search-row { display: flex; gap: .5rem; align-items: flex-end; }
-.search-row-item { flex: 1; position: relative; }
-
-.pres-search-wrap { position: relative; }
-.pres-search {
-    width: 100%; padding: .42rem .75rem .42rem 2.3rem;
-    border: 2px solid #6366f1; border-radius: .7rem;
-    font-size: .88rem; font-weight: 500; background: white; color: #111827;
-    outline: none; box-shadow: 0 0 0 3px rgba(99,102,241,.1); transition: border-color .12s;
-}
-.dark .pres-search { background: #1f2937; color: #f9fafb; }
-.pres-search.item-selected { border-color: #16a34a; box-shadow: 0 0 0 3px rgba(22,163,74,.1); background: #f0fdf4; }
-.dark .pres-search.item-selected { background: rgba(22,163,74,.08); }
-.pres-search-icon { position: absolute; left: .7rem; top: 50%; transform: translateY(-50%); pointer-events: none; }
-
-/* ─── Dropdown de ítems ─── */
-.pres-results {
-    position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 50;
-    background: white; border: 1.5px solid #6366f1; border-top: none;
-    border-radius: 0 0 .85rem .85rem; max-height: 260px; overflow-y: auto;
-    box-shadow: 0 8px 30px rgba(0,0,0,.18);
-}
-.dark .pres-results { background: #1f2937; border-color: #4f46e5; }
-.result-item {
-    display: flex; align-items: center; gap: .65rem;
-    padding: .6rem .9rem; border-bottom: 1px solid #f3f4f6; cursor: pointer; transition: background .1s;
-}
-.dark .result-item { border-color: #374151; }
-.result-item:last-child { border-bottom: none; }
-.result-item:hover, .result-item.active { background: #f5f3ff; }
-.dark .result-item:hover, .dark .result-item.active { background: rgba(99,102,241,.1); }
-
-/* ─── Inputs de cantidad y precio ─── */
-.row-input {
-    padding: .42rem .6rem; border: 2px solid #d1d5db; border-radius: .7rem;
-    font-size: .88rem; font-weight: 700; text-align: right; outline: none;
-    background: white; color: #111827; width: 100%; transition: all .12s;
-}
-.dark .row-input { background: #1f2937; border-color: #374151; color: #f9fafb; }
-.row-input:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.1); }
-.row-input:disabled { opacity: .4; cursor: not-allowed; background: #f3f4f6; }
-.dark .row-input:disabled { background: #111827; }
-
-/* ─── Tabla de ítems ─── */
-.pres-body {
-    flex: 1; background: white;
-    border: 1px solid #e5e7eb; border-top: none; border-bottom: none; overflow-x: auto;
-}
-.dark .pres-body { background: #1f2937; border-color: #374151; }
-.pres-table { width: 100%; border-collapse: collapse; }
-.pres-table th {
-    padding: .55rem .85rem; font-size: .7rem; font-weight: 700; text-transform: uppercase;
-    letter-spacing: .07em; color: #6b7280; background: #f9fafb;
-    border-bottom: 2px solid #e5e7eb; text-align: left; white-space: nowrap;
-}
-.dark .pres-table th { background: #111827; border-color: #374151; color: #9ca3af; }
-.pres-table td { padding: .5rem .85rem; border-bottom: 1px solid #f3f4f6; vertical-align: middle; }
-.dark .pres-table td { border-color: #374151; color: #e5e7eb; }
-.pres-table tr:last-child td { border-bottom: none; }
-.pres-table tr:hover td { background: #f9fafb; }
-.dark .pres-table tr:hover td { background: rgba(99,102,241,.04); }
-
-.inline-input {
-    padding: .3rem .5rem; border: 1.5px solid #d1d5db; border-radius: .45rem;
-    font-size: .85rem; font-weight: 700; text-align: right; outline: none;
-    background: white; color: #111827; transition: border-color .12s;
-}
-.dark .inline-input { background: #374151; border-color: #4b5563; color: #f9fafb; }
-.inline-input:focus { border-color: #6366f1; box-shadow: 0 0 0 2px rgba(99,102,241,.15); }
-.inline-qty   { width: 68px; }
-.inline-price { width: 120px; }
-
-.del-btn {
-    width: 1.7rem; height: 1.7rem; border-radius: .4rem;
-    border: 1px solid #fecaca; background: #fff5f5; color: #ef4444;
-    display: flex; align-items: center; justify-content: center;
-    cursor: pointer; padding: 0; transition: all .12s;
-}
-.del-btn:hover { background: #fee2e2; }
-.empty-state {
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 3rem; text-align: center; color: #d1d5db;
-}
-
-/* ─── Barra inferior ─── */
-.pres-footer {
-    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-    padding: .85rem 1.25rem; background: white;
-    border: 1px solid #e5e7eb; border-radius: 0 0 1rem 1rem; border-top: 2px solid #e5e7eb; flex-shrink: 0;
-}
-.dark .pres-footer { background: #1f2937; border-color: #374151; }
-.guardar-btn {
-    display: flex; align-items: center; gap: .5rem; padding: .8rem 1.75rem;
-    background: #16a34a; color: white; font-weight: 900; font-size: .95rem;
-    border: none; border-radius: .85rem; cursor: pointer;
-    box-shadow: 0 3px 12px rgba(22,163,74,.35); transition: all .15s; white-space: nowrap;
-}
-.guardar-btn:hover { background: #15803d; transform: translateY(-1px); }
-.guardar-btn:active { transform: scale(.97); }
-.guardar-btn:disabled { background: #e5e7eb; color: #9ca3af; cursor: not-allowed; box-shadow: none; transform: none; }
-
-@media (max-width: 640px) {
-    .qty-precio-col { display: none !important; }
-    .hint-desktop   { display: none !important; }
-}
-@media (min-width: 641px) {
-    .hint-mobile { display: none !important; }
-}
-@keyframes spin { to { transform: rotate(360deg); } }
+    .pr-grid { display:grid; gap:1rem; grid-template-columns:minmax(0,1fr); padding-bottom:5.5rem; }
+    @media (min-width:1024px) { .pr-grid { grid-template-columns:minmax(0,1fr) minmax(0,1fr); padding-bottom:0; align-items:start; } .pr-lateral { position:sticky; top:5rem; } }
+    .pr-card { background:white; border:1px solid #e5e7eb; border-radius:1rem; padding:1rem; }
+    .dark .pr-card { background:#1f2937; border-color:#374151; }
+    .pr-tit { font-size:.7rem; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#6b7280; margin-bottom:.55rem; display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+    .pr-input { width:100%; padding:.65rem .8rem; border:1.5px solid #d1d5db; border-radius:.65rem; font-size:1rem; background:white; color:#111827; outline:none; }
+    .pr-input:focus { border-color:#6d28d9; box-shadow:0 0 0 3px rgba(109,40,217,.12); }
+    .dark .pr-input { background:#111827; color:#f9fafb; border-color:#4b5563; }
+    .pr-lista { margin-top:.4rem; border:1px solid #e5e7eb; border-radius:.65rem; overflow:hidden; max-height:20rem; overflow-y:auto; }
+    .dark .pr-lista { border-color:#374151; }
+    .pr-op { width:100%; display:flex; align-items:center; gap:.6rem; text-align:left; padding:.7rem .8rem; border:none; border-bottom:1px solid #f3f4f6; background:white; cursor:pointer; color:#111827; }
+    .pr-op:last-child { border-bottom:none; }
+    .pr-op:hover, .pr-op:focus { background:#f5f3ff; outline:none; }
+    .dark .pr-op { background:#1f2937; color:#f9fafb; border-color:#374151; }
+    .dark .pr-op:hover { background:#312e81; }
+    .pr-chip-cli { display:flex; align-items:center; gap:.6rem; padding:.65rem .8rem; border:1.5px solid #c4b5fd; background:#f5f3ff; border-radius:.65rem; }
+    .dark .pr-chip-cli { background:rgba(109,40,217,.15); border-color:#6d28d9; }
+    .pr-linea { display:flex; gap:.6rem; align-items:flex-start; padding:.75rem 0; border-bottom:1px solid #f3f4f6; }
+    .pr-linea:last-child { border-bottom:none; }
+    .dark .pr-linea { border-color:#374151; }
+    .pr-x { flex-shrink:0; width:2.1rem; height:2.1rem; border:none; border-radius:.5rem; background:#fef2f2; color:#dc2626; font-size:1.1rem; font-weight:800; cursor:pointer; }
+    .pr-fila { display:flex; justify-content:space-between; align-items:center; font-size:.9rem; padding:.25rem 0; color:#374151; }
+    .dark .pr-fila { color:#d1d5db; }
+    .pr-guardar { width:100%; padding:.85rem; border:none; border-radius:.75rem; background:#6d28d9; color:white; font-size:1rem; font-weight:800; cursor:pointer; }
+    .pr-guardar:disabled { opacity:.5; cursor:not-allowed; }
+    .pr-barra { position:fixed; left:0; right:0; bottom:0; z-index:30; background:white; border-top:1px solid #e5e7eb; padding:.65rem 1rem calc(.65rem + env(safe-area-inset-bottom)); display:flex; gap:.75rem; align-items:center; box-shadow:0 -6px 20px rgba(0,0,0,.06); }
+    .dark .pr-barra { background:#1f2937; border-color:#374151; }
+    .pr-solo-pc { display:none; }
+    @media (min-width:1024px) { .pr-barra { display:none; } .pr-solo-pc { display:block; } }
+    .pr-sel { width:100%; padding:.55rem 2rem .55rem .7rem; border:1.5px solid #d1d5db; border-radius:.6rem; font-size:.9rem; background-color:white; background-repeat:no-repeat; color:#111827; text-overflow:ellipsis; }
+    .dark .pr-sel { background-color:#111827; color:#f9fafb; border-color:#4b5563; }
 </style>
 
-<div x-data="presupApp()" @focus-search.window="$nextTick(() => { $refs.search?.focus(); $refs.search?.select(); })">
-<div class="pres-wrap">
+@php
+    $gs = fn ($n) => 'Gs. ' . number_format((float) $n, 0, ',', '.');
+    $total = $this->total();
+@endphp
 
-    {{-- ══════ BARRA SUPERIOR ══════ --}}
-    <div class="pres-topbar">
+<div class="pr-grid"
+     x-data
+     x-on:presupuesto-buscar.window="$nextTick(() => $refs.buscar?.focus())">
 
-        {{-- Fila 1: cliente, deposito, obs --}}
-        <div style="display:flex;gap:.6rem;flex-wrap:wrap;">
+    {{-- ─────────── Izquierda: cliente y productos ─────────── --}}
+    <div style="display:flex;flex-direction:column;gap:1rem;min-width:0;">
 
-            {{-- Combobox cliente --}}
-            <div style="flex:2;min-width:180px;"
-                 x-data="clienteCombo(@js($clientes), @js($clienteId))"
-                 @click.outside="close()"
-                 wire:ignore>
-                <label class="sel-lbl">Cliente</label>
-                <div class="cliente-combo">
-                    <input type="text" class="cliente-combo-input" x-ref="clienteInput"
-                        :placeholder="selectedName || 'Buscar cliente...'"
-                        x-model="query"
-                        @focus="open = true"
-                        @input="open = true; hl = 0"
-                        @keydown.arrow-down.prevent="moveDown()"
-                        @keydown.arrow-up.prevent="moveUp()"
-                        @keydown.enter.prevent="pickHighlighted()"
-                        @keydown.escape.prevent="close()"
-                        autocomplete="off"
-                    />
-                    <span class="cliente-combo-chevron">
-                        <svg style="width:.8rem;height:.8rem" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
-                        </svg>
-                    </span>
-                    <div class="cliente-dropdown" x-show="open && filtered.length > 0" style="display:none;">
-                        <template x-for="(c, i) in filtered" :key="c.custnr">
-                            <div class="cliente-option" :class="i === hl ? 'hl' : ''"
-                                :data-ci="i" @mouseenter="hl = i" @click="pick(c)">
-                                <span style="font-size:.8rem;font-weight:600;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:80%;" class="dark:text-gray-100" x-text="c.custname"></span>
-                                <span style="font-size:.68rem;color:#9ca3af;flex-shrink:0;" x-text="c.custnr"></span>
-                            </div>
-                        </template>
+        <section class="pr-card" aria-labelledby="pr-cli">
+            <div class="pr-tit"><span id="pr-cli">Cliente</span>{{ $this->nuevoClienteAction }}</div>
+
+            @if($clienteId)
+                <div class="pr-chip-cli">
+                    <svg style="width:1.3rem;height:1.3rem;color:#6d28d9;flex-shrink:0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.1a7.5 7.5 0 0 1 15 0"/></svg>
+                    <div style="flex:1;min-width:0;">
+                        <p style="font-weight:800;font-size:.95rem;color:#111827;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" class="dark:text-gray-100">{{ $clienteNombre }}</p>
+                        <p style="font-size:.75rem;color:#6b7280;">Código {{ $clienteId }}{{ $clienteDetalle ? ' · ' . $clienteDetalle : '' }}</p>
                     </div>
+                    <button type="button" wire:click="quitarCliente" class="pr-x" style="background:white;color:#6b7280;" aria-label="Cambiar de cliente">×</button>
                 </div>
-            </div>
-
-
-{{-- Observaciones --}}
-            <div style="flex:2;min-width:160px;">
-                <label class="sel-lbl">Observaciones</label>
-                <input type="text" wire:model.lazy="obs" placeholder="Opcional..."
-                    style="width:100%;padding:.38rem .65rem;border:1px solid #d1d5db;border-radius:.55rem;font-size:.8rem;background:#f9fafb;color:#111827;outline:none;"
-                    class="dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100"
-                />
-            </div>
-        </div>
-
-        {{-- Fila 2: búsqueda + cantidad + precio en línea --}}
-        <div class="search-row">
-
-            {{-- Búsqueda de ítem --}}
-            <div class="search-row-item" style="flex:3;">
-                <label class="sel-lbl" style="display:flex;align-items:center;gap:.35rem;min-height:1rem;">
-                    <span x-show="!localItem" style="display:block;">Código / Descripción del ítem</span>
-                    <span x-show="localItem" style="display:flex;align-items:center;gap:.3rem;color:#16a34a;overflow:hidden;max-width:100%;">
-                        <svg style="width:.65rem;height:.65rem;flex-shrink:0;" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>
-                        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.62rem;" x-text="localItem ? localItem.item + ' · ' + localItem.descr : ''"></span>
-                        <button @click.prevent="clearLocalItem()" title="Limpiar" style="flex-shrink:0;background:none;border:none;color:#9ca3af;cursor:pointer;padding:0;line-height:1;font-size:.7rem;">✕</button>
-                    </span>
-                </label>
-                <div class="pres-search-wrap">
-                    <div class="pres-search-icon">
-                        <div wire:loading wire:target="search">
-                            <svg style="width:1rem;height:1rem;color:#6366f1;animation:spin 1s linear infinite" fill="none" viewBox="0 0 24 24">
-                                <circle style="opacity:.25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
-                                <path style="opacity:.75" fill="currentColor" d="M4 12a8 8 0 018-8v4l3-3-3-3v4a8 8 0 00-8 8h4z"/>
-                            </svg>
-                        </div>
-                        <div wire:loading.remove wire:target="search">
-                            <svg style="width:1rem;height:1rem;color:#9ca3af" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
-                            </svg>
-                        </div>
-                    </div>
-                    <input
-                        type="text"
-                        wire:model.live.debounce.200ms="search"
-                        x-ref="search"
-                        autofocus
-                        :placeholder="localItem ? 'Buscar otro ítem...' : 'Buscar por código o descripción...'"
-                        :class="localItem ? 'pres-search item-selected' : 'pres-search'"
-                        @input="if (localItem) { localItem = null; }"
-                        @keydown.arrow-down.prevent="activeIdx = Math.min(activeIdx + 1, results.length - 1)"
-                        @keydown.arrow-up.prevent="activeIdx = Math.max(activeIdx - 1, 0)"
-                        @keydown.enter.prevent="selectActive()"
-                        @keydown.escape.prevent="$wire.set('search', ''); activeIdx = -1; localItem = null;"
-                        @keydown.tab.prevent="if (localItem) { $refs.qty?.focus(); $refs.qty?.select(); }"
-                    />
-
-                    {{-- Dropdown de ítems --}}
-                    @if(count($searchResults) > 0)
-                    <div class="pres-results">
-                        @foreach($searchResults as $i => $product)
-                        <div class="result-item" :class="activeIdx === {{ $i }} ? 'active' : ''"
-                            @click="setLocalItemByIdx({{ $i }})"
-                            @mouseenter="activeIdx = {{ $i }}"
-                        >
-                            <div style="flex:1;min-width:0;">
-                                <p style="font-size:.85rem;font-weight:700;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" class="dark:text-white">{{ $product->descr }}</p>
-                                <p style="font-size:.7rem;color:#9ca3af;">{{ $product->item }}@if($product->scode) · {{ $product->scode }}@endif</p>
-                            </div>
-                            <p style="font-size:.88rem;font-weight:900;color:#4f46e5;white-space:nowrap;flex-shrink:0;">
-                                Gs.&nbsp;{{ number_format($product->precio, 0, ',', '.') }}
-                            </p>
-                        </div>
+            @else
+                <input type="search" class="pr-input" placeholder="Nombre, RUC o teléfono…" autocomplete="off"
+                       wire:model.live.debounce.300ms="clienteBusqueda" aria-label="Buscar cliente">
+                @if($clientesEncontrados)
+                    <div class="pr-lista" role="listbox">
+                        @foreach($clientesEncontrados as $c)
+                            <button type="button" class="pr-op" wire:click="elegirCliente('{{ $c['custnr'] }}')" wire:key="cli-{{ $c['custnr'] }}">
+                                <div style="flex:1;min-width:0;">
+                                    <p style="font-weight:700;font-size:.9rem;">{{ $c['nombre'] }}</p>
+                                    <p style="font-size:.72rem;color:#6b7280;">{{ $c['custnr'] }}{{ $c['detalle'] ? ' · ' . $c['detalle'] : '' }}</p>
+                                </div>
+                            </button>
                         @endforeach
                     </div>
-                    @endif
-                </div>
+                @elseif(mb_strlen(trim($clienteBusqueda)) >= 2)
+                    <p style="font-size:.8rem;color:#6b7280;margin-top:.5rem;">No se encontró ningún cliente. Registralo con <strong>Nuevo</strong>.</p>
+                @endif
+            @endif
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.6rem;margin-top:.8rem;">
+                <label style="font-size:.72rem;font-weight:700;color:#6b7280;">Vendedor
+                    <select class="pr-sel" wire:model="vendedorId" @disabled($vendedorBloqueado) style="margin-top:.2rem;">
+                        <option value="">Sin vendedor</option>
+                        @foreach($vendedores as $v)
+                            <option value="{{ $v['id'] }}">{{ $v['nombre'] }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                @if(count($depositos) > 1)
+                    <label style="font-size:.72rem;font-weight:700;color:#6b7280;">Depósito
+                        <select class="pr-sel" wire:model.live="depositoId" style="margin-top:.2rem;">
+                            @foreach($depositos as $d)
+                                <option value="{{ $d['id'] }}">{{ $d['nombre'] ?: $d['id'] }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                @endif
             </div>
+        </section>
 
-            {{-- Cantidad --}}
-            <div class="qty-precio-col" style="flex-shrink:0;width:88px;">
-                <label class="sel-lbl">Cant.</label>
-                <input type="number" min="1" x-ref="qty"
-                    x-model.number="localQty"
-                    :disabled="!localItem"
-                    class="row-input"
-                    @focus="$event.target.select()"
-                    @keydown.enter.prevent="$nextTick(() => { $refs.precio?.focus(); $refs.precio?.select(); })"
-                    @keydown.tab.prevent="$nextTick(() => { $refs.precio?.focus(); $refs.precio?.select(); })"
-                />
-            </div>
-
-            {{-- Precio --}}
-            <div class="qty-precio-col" style="flex-shrink:0;width:145px;">
-                <label class="sel-lbl">Precio Unit. (Gs.)</label>
-                <input type="number" min="0" x-ref="precio"
-                    x-model.number="localPrecio"
-                    :disabled="!localItem"
-                    class="row-input"
-                    @focus="$event.target.select()"
-                    @keydown.enter.prevent="confirmarItem()"
-                    @keydown.shift.tab.prevent="$nextTick(() => { $refs.qty?.focus(); $refs.qty?.select(); })"
-                />
-            </div>
-
-        </div>{{-- /search-row --}}
-    </div>
-
-    {{-- ══════ TABLA DE ÍTEMS ══════ --}}
-    <div class="pres-body">
-        @if(empty($cart))
-        <div class="empty-state">
-            <svg style="width:3.5rem;height:3.5rem;margin-bottom:1rem" fill="none" stroke="currentColor" stroke-width="1.2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25zM6.75 12h.008v.008H6.75V12zm0 3h.008v.008H6.75V15zm0 3h.008v.008H6.75V18z"/>
-            </svg>
-            <p style="font-size:.95rem;color:#9ca3af;font-weight:600;">Sin ítems</p>
-            <p class="hint-desktop" style="font-size:.78rem;color:#d1d5db;margin-top:.3rem;">Buscá un ítem, ingresá cantidad y precio, luego Enter</p>
-            <p class="hint-mobile"  style="font-size:.78rem;color:#d1d5db;margin-top:.3rem;">Buscá un ítem y tocalo para agregarlo a la grilla</p>
-        </div>
-        @else
-        <table class="pres-table">
-            <thead>
-                <tr>
-                    <th style="width:2.5rem;">#</th>
-                    <th>Código</th>
-                    <th style="width:100%;">Descripción</th>
-                    <th style="text-align:right;">Cantidad</th>
-                    <th style="text-align:right;">Precio Unit.</th>
-                    <th style="text-align:right;">Subtotal</th>
-                    <th style="width:2.5rem;"></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($cart as $i => $item)
-                <tr x-data="cartRow({{ $i }}, {{ $item['qty'] }}, {{ $item['precio'] }})" x-init="init()">
-                    <td style="color:#9ca3af;font-size:.8rem;text-align:center;">{{ $i + 1 }}</td>
-                    <td style="font-size:.78rem;color:#6b7280;white-space:nowrap;">{{ $item['item'] }}</td>
-                    <td style="font-size:.85rem;font-weight:600;color:#111827;" class="dark:text-gray-100">{{ $item['descr'] }}</td>
-                    <td style="text-align:right;">
-                        <input id="qty-{{ $i }}" type="number" min="1"
-                            x-model.number="qty" class="inline-input inline-qty"
-                            @focus="$event.target.select()"
-                            @keydown.tab.prevent="$nextTick(() => document.getElementById('precio-{{ $i }}')?.focus())"
-                            @keydown.enter.prevent="$nextTick(() => document.getElementById('precio-{{ $i }}')?.focus())"
-                            @blur="save()"
-                        />
-                    </td>
-                    <td style="text-align:right;">
-                        <input id="precio-{{ $i }}" type="number" min="0"
-                            x-model.number="precio" class="inline-input inline-price"
-                            @focus="$event.target.select()"
-                            @keydown.enter.prevent="save(); $dispatch('focus-search')"
-                            @keydown.shift.tab.prevent="$nextTick(() => document.getElementById('qty-{{ $i }}')?.focus())"
-                            @blur="save()"
-                        />
-                    </td>
-                    <td style="text-align:right;font-size:.88rem;font-weight:800;color:#4f46e5;white-space:nowrap;">
-                        Gs.&nbsp;<span x-text="(qty * precio).toLocaleString('es-PY')"></span>
-                    </td>
-                    <td style="text-align:center;">
-                        <button class="del-btn" wire:click="removeFromCart({{ $i }})" title="Eliminar">
-                            <svg style="width:.8rem;height:.8rem" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-                            </svg>
+        <section class="pr-card" aria-labelledby="pr-prod">
+            <div class="pr-tit"><span id="pr-prod">Agregar productos</span></div>
+            <input type="search" x-ref="buscar" class="pr-input" placeholder="Nombre o código del producto…" autocomplete="off"
+                   wire:model.live.debounce.300ms="search" aria-label="Buscar producto">
+            @if($searchResults)
+                <div class="pr-lista">
+                    @foreach($searchResults as $r)
+                        <button type="button" class="pr-op" wire:click="agregar('{{ $r['item'] }}')" wire:key="res-{{ $r['item'] }}">
+                            <img src="{{ route('item-image.show', ['item' => $r['item']]) }}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"
+                                 style="width:2.6rem;height:2.6rem;border-radius:.45rem;object-fit:cover;background:#f3f4f6;flex-shrink:0;">
+                            <div style="flex:1;min-width:0;">
+                                <p style="font-weight:700;font-size:.88rem;line-height:1.25;">{{ $r['descr'] }}</p>
+                                <p style="font-size:.72rem;color:#6b7280;">{{ $r['codigo'] }} · Stock {{ \App\Filament\Pages\PosPage::numero($r['stock']) }}{{ $r['metro'] ? ' m²' : '' }}</p>
+                            </div>
+                            <span style="font-weight:800;font-size:.85rem;color:#6d28d9;white-space:nowrap;">{{ $gs($r['precio']) }}{{ $r['metro'] ? '/m²' : '' }}</span>
                         </button>
-                    </td>
-                </tr>
-                @endforeach
-            </tbody>
-        </table>
-        @endif
+                    @endforeach
+                </div>
+            @elseif(mb_strlen(trim($search)) >= 2)
+                <p style="font-size:.8rem;color:#6b7280;margin-top:.5rem;">No hay productos con ese nombre o código.</p>
+            @endif
+        </section>
     </div>
 
-    {{-- ══════ BARRA INFERIOR ══════ --}}
-    <div class="pres-footer">
-        <div>
-            <p style="font-size:.6rem;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#9ca3af;margin-bottom:.15rem;">Total del Presupuesto</p>
-            <p style="font-size:2.25rem;font-weight:900;color:#4f46e5;line-height:1;letter-spacing:-.02em;">
-                Gs.&nbsp;{{ number_format($this->getTotal(), 0, ',', '.') }}
-            </p>
-            @if(count($cart) > 0)
-            <p style="font-size:.7rem;color:#9ca3af;margin-top:.2rem;">{{ count($cart) }} ítem(s)</p>
-            @endif
-        </div>
+    {{-- ─────────── Derecha: renglones y totales ─────────── --}}
+    <div class="pr-lateral" style="display:flex;flex-direction:column;gap:1rem;min-width:0;">
+        <section class="pr-card" aria-labelledby="pr-lin">
+            <div class="pr-tit"><span id="pr-lin">Productos del presupuesto</span><span>{{ count($cart) }}</span></div>
 
-        <div style="display:flex;gap:.65rem;flex-wrap:wrap;justify-content:flex-end;">
+            @forelse($cart as $i => $l)
+                <div class="pr-linea" wire:key="lin-{{ $i }}-{{ $l['item'] }}">
+                    <button type="button" wire:click="editarMedida({{ $i }})" style="flex:1;min-width:0;text-align:left;background:none;border:none;padding:0;cursor:pointer;" title="Cambiar cantidad y precio">
+                        <p style="font-weight:700;font-size:.9rem;color:#111827;line-height:1.25;" class="dark:text-gray-100">{{ $l['descr'] }}</p>
+                        <p style="font-size:.75rem;color:#6b7280;margin-top:.15rem;">
+                            @if(isset($l['cajas']))
+                                {{ $l['cajas'] }} caja(s) · {{ \App\Filament\Pages\PosPage::numero($l['qty']) }} m² × {{ $gs($l['precio']) }}/m²
+                            @else
+                                {{ \App\Filament\Pages\PosPage::numero($l['qty']) }} × {{ $gs($l['precio']) }}
+                            @endif
+                            <span style="color:#6d28d9;font-weight:700;">· cambiar</span>
+                        </p>
+                    </button>
+                    <span style="font-weight:800;font-size:.9rem;white-space:nowrap;color:#111827;" class="dark:text-gray-100">{{ $gs($l['qty'] * $l['precio']) }}</span>
+                    <button type="button" class="pr-x" wire:click="quitar({{ $i }})" wire:confirm="¿Quitar {{ $l['descr'] }} del presupuesto?" aria-label="Quitar {{ $l['descr'] }}">×</button>
+                </div>
+            @empty
+                <p style="font-size:.85rem;color:#9ca3af;text-align:center;padding:1.5rem 0;">Todavía no agregaste productos.</p>
+            @endforelse
+        </section>
 
-            <button wire:click="guardar" wire:loading.attr="disabled" wire:target="guardar,guardarWhatsapp" class="guardar-btn" {{ empty($cart) ? 'disabled' : '' }}>
-                <svg style="width:1.1rem;height:1.1rem" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                </svg>
-                <span wire:loading.remove wire:target="guardar,guardarWhatsapp">GUARDAR Y PDF</span>
-                <span wire:loading wire:target="guardar,guardarWhatsapp">Guardando...</span>
-            </button>
+        <section class="pr-card">
+            <div class="pr-fila"><span>Subtotal</span><strong>{{ $gs($this->subtotal()) }}</strong></div>
+            <div class="pr-fila">
+                <label for="pr-dscto">Descuento</label>
+                <span style="display:flex;align-items:center;gap:.4rem;">
+                    <input id="pr-dscto" type="number" inputmode="numeric" min="0" max="100" step="1" wire:model.live.debounce.400ms="pdscto"
+                           class="pr-input" style="width:4.5rem;padding:.35rem .5rem;font-size:.9rem;text-align:right;">%
+                    <span style="min-width:6rem;text-align:right;">− {{ $gs($this->descuento()) }}</span>
+                </span>
+            </div>
+            <div class="pr-fila" style="border-top:1px solid #e5e7eb;margin-top:.4rem;padding-top:.6rem;font-size:1.1rem;">
+                <span style="font-weight:800;">Total</span><strong style="font-size:1.25rem;color:#6d28d9;">{{ $gs($total) }}</strong>
+            </div>
+            <label for="pr-obs" style="display:block;font-size:.72rem;font-weight:700;color:#6b7280;margin-top:.8rem;">Observación (sale en el PDF)</label>
+            <textarea id="pr-obs" wire:model="obs" rows="2" maxlength="200" class="pr-input" style="margin-top:.2rem;font-size:.9rem;" placeholder="Ej.: precio con instalación, entrega en 5 días"></textarea>
 
-            @if(!empty($clienteCelular))
-            <button wire:click="guardarWhatsapp" wire:loading.attr="disabled" wire:target="guardar,guardarWhatsapp"
-                style="display:flex;align-items:center;gap:.5rem;padding:.8rem 1.5rem;background:#22c55e;color:white;font-weight:900;font-size:.92rem;border:none;border-radius:.85rem;cursor:pointer;box-shadow:0 3px 12px rgba(34,197,94,.35);transition:all .15s;white-space:nowrap;"
-                {{ empty($cart) ? 'disabled' : '' }}>
-                <svg style="width:1.1rem;height:1.1rem" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
-                </svg>
-                <span>GUARDAR Y WHATSAPP</span>
-            </button>
-            @endif
-
-        </div>
+            <div class="pr-solo-pc" style="margin-top:1rem;">
+                <button type="button" class="pr-guardar" wire:click="guardar" wire:loading.attr="disabled" wire:target="guardar" @disabled(!$cart || !$clienteId)>
+                    {{ $editar ? 'Guardar cambios' : 'Guardar presupuesto' }} · {{ $gs($total) }}
+                </button>
+                @if(!$clienteId || !$cart)
+                    <p style="font-size:.75rem;color:#6b7280;text-align:center;margin-top:.4rem;">Elegí el cliente y agregá al menos un producto.</p>
+                @endif
+            </div>
+        </section>
     </div>
+</div>
 
-</div>{{-- /pres-wrap --}}
-</div>{{-- /x-data --}}
+{{-- Celular: total y guardar siempre a mano --}}
+<div class="pr-barra">
+    <div style="flex:1;min-width:0;">
+        <p style="font-size:.7rem;color:#6b7280;">{{ count($cart) }} producto(s){{ !$clienteId ? ' · falta el cliente' : '' }}</p>
+        <p style="font-size:1.15rem;font-weight:900;color:#111827;" class="dark:text-gray-100">{{ $gs($total) }}</p>
+    </div>
+    <button type="button" class="pr-guardar" style="width:auto;padding:.8rem 1.2rem;" wire:click="guardar" wire:loading.attr="disabled" wire:target="guardar" @disabled(!$cart || !$clienteId)>
+        Guardar
+    </button>
+</div>
 
-<script>
-function presupApp() {
-    return {
-        activeIdx:    -1,
-        results:      [],
-        localItem:    null,
-        localQty:     1,
-        localPrecio:  0,
-
-        init() {
-            this.$watch('$wire.searchResults', (v) => {
-                this.results   = v ?? [];
-                this.activeIdx = -1;
-            });
-            // Con navegación SPA estos listeners deben quitarse en destroy()
-            const handlers = {
-                'abrir-pdf':      e => window.open(e.detail.url, '_blank'),
-                'abrir-whatsapp': e => window.open(e.detail.url, '_blank'),
-                // Coincidencia exacta por código: seleccionar automáticamente
-                'item-exacto':    e => this.setLocalItem(e.detail.item),
-            };
-            Object.entries(handlers).forEach(([evt, fn]) => window.addEventListener(evt, fn));
-            this._cleanup = () => Object.entries(handlers).forEach(([evt, fn]) => window.removeEventListener(evt, fn));
-        },
-
-        destroy() {
-            this._cleanup?.();
-        },
-
-        /* Selecciona ítem desde el dropdown */
-        setLocalItem(item) {
-            this.localItem   = item;
-            this.localQty    = 1;
-            this.localPrecio = parseFloat(item.precio) || 0;
-            this.results   = [];
-            this.activeIdx = -1;
-            this.$wire.set('search', '');
-
-            // Mobile: agregar directo a la grilla sin pasar por qty/precio
-            if (window.innerWidth < 641) {
-                this.$nextTick(() => this.confirmarItem());
-                return;
-            }
-
-            // Desktop: foco en cantidad
-            this.$nextTick(() => {
-                this.$refs.qty?.focus();
-                this.$refs.qty?.select();
-            });
-        },
-
-        setLocalItemByIdx(i) {
-            const item = this.results[i];
-            if (item) this.setLocalItem(item);
-        },
-
-        clearLocalItem() {
-            this.localItem = null;
-            this.$nextTick(() => this.$refs.search?.focus());
-        },
-
-        /* Enter en el precio → agrega a la grilla */
-        confirmarItem() {
-            if (!this.localItem) return;
-            this.$wire.addItemWithParams(
-                this.localItem.item,
-                this.localItem.descr,
-                this.localQty,
-                this.localPrecio,
-                parseFloat(this.localItem.costo) || 0
-            );
-            this.localItem  = null;
-            this.localQty   = 1;
-            this.localPrecio = 0;
-        },
-
-        /* Enter en el buscador */
-        selectActive() {
-            if (this.results.length === 0) return;
-            if (this.activeIdx >= 0 && this.activeIdx < this.results.length) {
-                this.setLocalItem(this.results[this.activeIdx]);
-            } else if (this.results.length === 1) {
-                this.setLocalItem(this.results[0]);
-            } else {
-                this.activeIdx = 0;
-            }
-        },
-    };
-}
-
-function clienteCombo(clientes, initialId) {
-    return {
-        clientes, query: '', open: false, hl: 0, selectedName: '', selectedId: initialId,
-        init() {
-            const found = this.clientes.find(c => String(c.custnr) === String(this.selectedId));
-            if (found) this.selectedName = found.custname;
-        },
-        get filtered() {
-            const q = this.query.toLowerCase().trim();
-            if (!q) return this.clientes.slice(0, 60);
-            return this.clientes.filter(c =>
-                (c.custname || '').toLowerCase().includes(q) ||
-                String(c.custnr || '').includes(q)
-            ).slice(0, 60);
-        },
-        pick(c) {
-            this.selectedName = c.custname; this.selectedId = c.custnr;
-            this.query = ''; this.open = false;
-            this.$wire.set('clienteId', c.custnr);
-            this.$nextTick(() => window.dispatchEvent(new CustomEvent('focus-search')));
-        },
-        pickHighlighted() { const item = this.filtered[this.hl]; if (item) this.pick(item); },
-        moveDown() {
-            if (!this.open) { this.open = true; return; }
-            this.hl = Math.min(this.hl + 1, this.filtered.length - 1); this.scrollHl();
-        },
-        moveUp() { this.hl = Math.max(this.hl - 1, 0); this.scrollHl(); },
-        scrollHl() {
-            this.$nextTick(() => this.$el.querySelector(`[data-ci="${this.hl}"]`)?.scrollIntoView({ block: 'nearest' }));
-        },
-        close() { this.open = false; this.query = ''; },
-    };
-}
-
-function cartRow(idx, initQty, initPrecio) {
-    return {
-        idx, qty: initQty, precio: initPrecio,
-        init() {
-            this.$watch('$wire.cart', (cart) => {
-                if (cart[this.idx]) { this.qty = cart[this.idx].qty; this.precio = cart[this.idx].precio; }
-            });
-        },
-        save() { this.$wire.updateCartItem(this.idx, this.qty, this.precio); },
-    };
-}
-</script>
-
+@include('filament.pages.partials.pos-medida')
 </x-filament-panels::page>

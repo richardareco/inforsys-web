@@ -38,6 +38,7 @@ class ConfiguracionesVentasPage extends Page implements HasForms
                 'modulo_caja_enabled' => $empresa->modulo_caja_enabled ?? true,
                 'permitir_venta_sin_stock' => $empresa->permitir_venta_sin_stock ?? false,
                 'venta_por_medida' => (bool) ($empresa->venta_por_medida ?? false),
+                'presupuesto_validez' => (int) ($empresa->presupuesto_validez ?? 15),
                 'mostrar_productos_sin_stock' => $empresa->mostrar_productos_sin_stock ?? true,
                 'decimales_cantidad' => $empresa->decimales_cantidad ?? 0,
                 'decimales_precios' => $empresa->decimales_precios ?? 2,
@@ -93,6 +94,14 @@ class ConfiguracionesVentasPage extends Page implements HasForms
                                         Toggle::make('venta_por_medida')
                                             ->label('Pedir cantidad y precio (venta por metro)')
                                             ->helperText('Al agregar un producto en Ventas se abre una ventana para cargar la cantidad y el precio. Los productos con unidad «Metro» se venden por caja cerrada: se cargan los metros y se redondea a cajas según los metros por caja del producto.'),
+                                    ]),
+
+                                Section::make('Presupuestos')
+                                    ->schema([
+                                        TextInput::make('presupuesto_validez')
+                                            ->label('Validez del presupuesto (días)')
+                                            ->numeric()->integer()->minValue(1)->maxValue(365)->required()
+                                            ->helperText('Sale en el PDF y en el mensaje de WhatsApp: «Válido hasta el …».'),
                                     ]),
 
                                 Section::make('Visibilidad de Productos')
@@ -208,6 +217,7 @@ class ConfiguracionesVentasPage extends Page implements HasForms
             'modulo_caja_enabled' => $data['modulo_caja_enabled'] ?? true,
             'permitir_venta_sin_stock' => $data['permitir_venta_sin_stock'] ?? false,
             'venta_por_medida' => (bool) ($data['venta_por_medida'] ?? false),
+            'presupuesto_validez' => max(1, min(365, (int) ($data['presupuesto_validez'] ?? 15))),
             'mostrar_productos_sin_stock' => $data['mostrar_productos_sin_stock'] ?? true,
             'decimales_cantidad' => $data['decimales_cantidad'] ?? 0,
             'decimales_precios' => $data['decimales_precios'] ?? 2,

@@ -112,7 +112,13 @@ body { font-family: DejaVu Sans, sans-serif; font-size:10px; color:#1e293b; back
         <td style="text-align:right;vertical-align:top;">
             <div class="doc-title">Presupuesto</div>
             <div class="doc-number">N.° &nbsp;{{ $presupuesto->presnr }}</div>
-            <div class="doc-date">{{ \Carbon\Carbon::parse($presupuesto->fecha)->format('d \d\e F \d\e Y') }}</div>
+            <div class="doc-date">{{ \Carbon\Carbon::parse($presupuesto->fecha)->locale('es')->translatedFormat('j \d\e F \d\e Y') }}</div>
+            @if($vendedor)
+                <div class="doc-date">Vendedor: {{ $vendedor }}</div>
+            @endif
+            @if($estado === 'anulado')
+                <div class="doc-number" style="color:#dc2626;">ANULADO</div>
+            @endif
         </td>
     </tr>
 </table>
@@ -159,13 +165,19 @@ body { font-family: DejaVu Sans, sans-serif; font-size:10px; color:#1e293b; back
             @foreach($items as $i => $item)
             <tr>
                 <td style="color:#94a3b8;font-size:9px;">{{ $i + 1 }}</td>
-                <td class="item-code" style="font-size:9px;color:#64748b;">{{ $item->item }}</td>
+                <td class="item-code" style="font-size:9px;color:#64748b;">{{ $item['item'] }}</td>
                 <td>
-                    <div class="item-descr">{{ $item->descr }}</div>
+                    <div class="item-descr">{{ $item['descr'] }}</div>
                 </td>
-                <td class="num">{{ number_format($item->qty, 0, ',', '.') }}</td>
-                <td class="num">Gs.&nbsp;{{ number_format($item->precio, 0, ',', '.') }}</td>
-                <td class="num" style="font-weight:700;">Gs.&nbsp;{{ number_format($item->qty * $item->precio, 0, ',', '.') }}</td>
+                <td class="num">
+                    @if(isset($item['cajas']))
+                        {{ $item['cajas'] }}&nbsp;cj<br><span style="font-size:8px;color:#64748b;">{{ \App\Filament\Pages\PosPage::numero($item['qty']) }}&nbsp;m²</span>
+                    @else
+                        {{ \App\Filament\Pages\PosPage::numero($item['qty']) }}
+                    @endif
+                </td>
+                <td class="num">Gs.&nbsp;{{ number_format($item['precio'], 0, ',', '.') }}{{ isset($item['cajas']) ? '/m²' : '' }}</td>
+                <td class="num" style="font-weight:700;">Gs.&nbsp;{{ number_format($item['qty'] * $item['precio'], 0, ',', '.') }}</td>
             </tr>
             @endforeach
         </tbody>
@@ -202,7 +214,7 @@ body { font-family: DejaVu Sans, sans-serif; font-size:10px; color:#1e293b; back
 
 {{-- ══ VALIDEZ ══ --}}
 <div class="validez">
-    Este presupuesto tiene una validez de 30 días a partir de la fecha de emisión.
+    Presupuesto válido hasta el {{ $validoHasta->format('d/m/Y') }} ({{ $diasValidez }} días desde la fecha de emisión). Precios en guaraníes, IVA incluido.
 </div>
 
 {{-- ══ FOOTER ══ --}}

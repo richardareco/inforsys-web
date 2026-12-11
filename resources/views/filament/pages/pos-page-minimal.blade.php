@@ -353,6 +353,7 @@
 
     {{-- ══ BARRA INFERIOR: limpiar + cobrar ══ --}}
     <div id="pos-bottom-bar">
+        @include('filament.pages.partials.pos-presupuesto')
         @include('filament.pages.partials.pos-comprobante', ['estilo' => 'margin-right:auto;'])
         @if(!empty($cart))
         <button id="pos-clear-btn" wire:click="$set('cart', [])">Limpiar carrito</button>

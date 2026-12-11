@@ -73,6 +73,13 @@
 - Configuraciones → Ventas → «Pedir cantidad y precio (venta por metro)». No es un tipo de POS: funciona en los tres (`partials/pos-medida`, bottom sheet en celular, centrada en PC). Cada producto abre la ventana de cantidad y precio (`PosPage::abrirMedida` / `confirmarMedida`; precio mínimo por usuario y stock validados en el servidor).
 - Unidad `Metro` (`PosPage::esMetro`, `items.unit`): se cargan m², se vende por **caja cerrada** con `items.pack` = m² por caja (sin pack no se vende). En invo2 va en **metros** (qty = cajas × pack, precio por m²), igual que el stock. Productos → «Unidad de venta» carga unit y pack.
 
+### Presupuestos (módulo `presupuestos`, tablas Delphi `presupuesto1` / `presupuesto2`)
+- Ventas → **Presupuestos** (`PresupuestoResource`: lista, detalle, Editar, Anular, Pasar a ventas, PDF, WhatsApp). Crear y editar: `PresupuestoCrearPage` (`?editar=presnr`), pensada para celular (barra fija con total y Guardar) y PC (dos columnas). Lógica en `Services/Ventas/RegistroPresupuesto` (transacción, precio mínimo del usuario, `pc_id='WB'`).
+- El trigger de `presupuesto1` genera `presnr`; al poner `anulado=1` el trigger anula los renglones. Estado: activo / vendido (`cerrado=1`) / anulado. Solo un activo se edita (se reemplazan los renglones), se anula o se pasa a ventas. Un usuario con `personal_id` presupuesta a su nombre y el rol vendedor solo ve los suyos.
+- Cantidad y precio con la misma ventana del POS (trait `Filament/Concerns/CantidadYPrecio`, partial `pos-medida`); no bloquea por stock. Con venta por metro, las líneas Metro van en metros con `presupuesto2.pack`.
+- **Pasar a ventas**: abre el POS con `?presupuesto=presnr` (`PosPage::cargarPresupuesto`, revalida stock y precio); al cobrar, dentro de la transacción de la venta queda `cerrado=1`. No hay columna de enlace en `invo1`.
+- Validez: `empresas.presupuesto_validez` (Configuraciones → Ventas, 15 días por defecto) → «Válido hasta» en el PDF y en WhatsApp. El WhatsApp manda el detalle en texto (el PDF pide iniciar sesión) al celular en formato 595….
+
 ### Tipos de punto de venta (`empresas.tipo`)
 - `general` → `pos-page`, `supermercado` → `pos-page-minimal`, `catalogo` → `pos-page-catalogo` (Catálogo / Boutique: grilla con fotos y ficha del producto). Lista en `PosPage::TIPOS`; el administrador de cada empresa lo elige en Configuraciones → Ventas. Cada tipo tiene su propia vista y comparte la lógica de `PosPage`; un cambio en un tipo no debe tocar a los demás.
 

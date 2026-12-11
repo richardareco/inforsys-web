@@ -147,7 +147,7 @@
             <span style="font-size:1.15rem;font-weight:900;color:#111827;" class="dark:text-gray-100" x-text="'Gs. ' + fmt(subtotal, 0)"></span>
         </div>
         <button type="button" class="pm-boton" :disabled="!valido || enviando" @click="confirmar()">
-            {{ $m['index'] !== null ? 'Guardar cambios' : 'Agregar a la venta' }} · <span x-text="'Gs. ' + fmt(subtotal, 0)"></span>
+            {{ $m['index'] !== null ? 'Guardar cambios' : ($m['accion'] ?? 'Agregar a la venta') }} · <span x-text="'Gs. ' + fmt(subtotal, 0)"></span>
         </button>
     </div>
 </div>
