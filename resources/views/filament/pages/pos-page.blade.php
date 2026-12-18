@@ -1373,7 +1373,7 @@ body.pos-keyboard-visible .pos-left::after {
                         @continue(blank(trim((string) ($product->item ?? ''))))
                         <div class="mob-item" wire:click="addToCartKeepSearch('{{ $product->item }}')">
                             <img
-                                src="{{ route('item-image.show', ['item' => $product->item]) }}"
+                                src="{{ route('item-image.show', ['item' => $product->item, 'nro' => $product->foto_nro ?? null]) }}"
                                 alt="{{ $product->descr }}"
                                 loading="lazy"
                                 class="mob-item-image"
@@ -1425,7 +1425,7 @@ body.pos-keyboard-visible .pos-left::after {
                             @focus="activeIdx = {{ $i }}"
                         >
                             <img
-                                src="{{ route('item-image.show', ['item' => $product->item]) }}"
+                                src="{{ route('item-image.show', ['item' => $product->item, 'nro' => $product->foto_nro ?? null]) }}"
                                 alt="{{ $product->descr }}"
                                 loading="lazy"
                                 class="product-image"
@@ -1613,7 +1613,7 @@ body.pos-keyboard-visible .pos-left::after {
                     >
                         {{-- Imagen del producto --}}
                         <img
-                            src="{{ route('item-image.show', ['item' => $item['item']]) }}"
+                            src="{{ route('item-image.show', ['item' => $item['item'], 'nro' => $item['foto_nro'] ?? null]) }}"
                             alt="{{ $item['descr'] }}"
                             class="cart-item-image"
                             loading="lazy"

@@ -274,6 +274,7 @@ class PosPage extends Page
         $query = DB::connection('delphi')
             ->table('items')
             ->select('items.item', 'items.scode', 'items.scode1', 'items.descr', 'items.precio3 as precio', 'items.costo')
+                ->selectRaw('(SELECT MIN(nro) FROM itemsimage WHERE itemsimage.item = items.item) AS foto_nro')
             ->selectRaw(
                 'COALESCE((SELECT qty FROM itemsdepo WHERE itemsdepo.item = items.item AND itemsdepo.depo = ?), 0) AS stock_depo',
                 [$this->depositoId]
@@ -446,6 +447,7 @@ class PosPage extends Page
         $query = DB::connection('delphi')
             ->table('items')
             ->select('items.item', 'items.scode', 'items.scode1', 'items.descr', 'items.precio3 as precio', 'items.costo')
+                ->selectRaw('(SELECT MIN(nro) FROM itemsimage WHERE itemsimage.item = items.item) AS foto_nro')
             ->selectRaw(
                 'COALESCE((SELECT qty FROM itemsdepo WHERE itemsdepo.item = items.item AND itemsdepo.depo = ?), 0) AS stock_depo',
                 [$this->depositoId]
@@ -578,6 +580,7 @@ class PosPage extends Page
         if (!collect($grilla)->contains(fn ($r) => $r->item === $item)) {
             $fila = DB::connection('delphi')->table('items')
                 ->select('items.item', 'items.scode', 'items.scode1', 'items.descr', 'items.precio3 as precio', 'items.costo')
+                ->selectRaw('(SELECT MIN(nro) FROM itemsimage WHERE itemsimage.item = items.item) AS foto_nro')
                 ->selectRaw('COALESCE((SELECT qty FROM itemsdepo WHERE itemsdepo.item = items.item AND itemsdepo.depo = ?), 0) AS stock_depo', [$this->depositoId])
                 ->where('items.item', $item)->first();
             if (!$fila) {
@@ -612,6 +615,7 @@ class PosPage extends Page
         } else {
             $this->cart[] = [
                 'item'       => $item->item,
+                'foto_nro'   => $item->foto_nro ?? null,
                 'descr'      => $item->descr,
                 'qty'        => 1,
                 'precio'     => (float) $item->precio,
@@ -675,6 +679,7 @@ class PosPage extends Page
         } else {
             $this->cart[] = [
                 'item'       => $item->item,
+                'foto_nro'   => $item->foto_nro ?? null,
                 'descr'      => $item->descr,
                 'qty'        => 1,
                 'precio'     => (float) $item->precio,
@@ -727,6 +732,7 @@ class PosPage extends Page
         } else {
             $this->cart[] = [
                 'item'       => $item->item,
+                'foto_nro'   => $item->foto_nro ?? null,
                 'descr'      => $item->descr,
                 'qty'        => 1,
                 'precio'     => (float) $item->precio,

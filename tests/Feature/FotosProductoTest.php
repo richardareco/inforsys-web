@@ -340,4 +340,19 @@ class FotosProductoTest extends TestCase
         $this->get("/api/item-image/P1/{$nro}", ['If-None-Match' => $r->headers->get('ETag')])->assertStatus(304);
         $this->get('/api/item-image/P1/999999')->assertNotFound();
     }
+
+    public function test_ventas_muestra_la_foto_nueva_en_la_grilla_y_el_carrito(): void
+    {
+        DB::connection('delphi')->table('items')->where('item', 'P1')->update(['stock' => 10]);
+        DB::connection('delphi')->table('itemsdepo')->updateOrInsert(['item' => 'P1', 'depo' => 'D01'], ['qty' => 10]);
+        $vieja = $this->foto('P1', "\xFF\xD8\xFFvieja");
+        $this->fotos->eliminar('P1', $vieja);
+        $nueva = $this->foto('P1', "\xFF\xD8\xFFnueva");
+
+        $pos = \Livewire\Livewire::test(\App\Filament\Pages\PosPage::class)->set('search', 'base flu');
+        $pos->assertSee("/api/item-image/P1/{$nueva}", false)->assertDontSee("/api/item-image/P1/{$vieja}", false);
+
+        $pos->call('addToCart', 'P1');
+        $this->assertSame($nueva, (int) $pos->get('cart')[0]['foto_nro']);
+    }
 }
