@@ -379,8 +379,9 @@ class ItemResource extends Resource
                     ->modalHeading(fn($record) => $record->descr)
                     ->modalSubheading(fn($record) => "Código: {$record->item}")
                     ->modalWidth('2xl')
-                    ->modalSubmitActionLabel('Guardar')
-                    ->modalCancelActionLabel('Cancelar'),
+                    // Solo muestra datos: sin botón Guardar (no guardaba nada)
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Cerrar'),
 
                 Tables\Actions\EditAction::make()
                     ->label('Editar')

@@ -25,35 +25,77 @@
 
     <!-- Contenido: Información -->
     <div x-show="tab === 'info'" class="space-y-2">
-        <!-- Referencia y Código de Barra -->
-        <div class="grid grid-cols-2 gap-2">
-            <div class="bg-blue-50 dark:bg-slate-700 p-2 rounded border border-blue-200 dark:border-slate-600">
-                <p class="text-xs font-semibold text-blue-700 dark:text-blue-300 uppercase tracking-wide">Referencia / Código</p>
-                <p class="text-xs font-bold text-gray-900 dark:text-white mt-1">{{ $record->scode ?? '-' }}</p>
-            </div>
-            <div class="bg-gray-50 dark:bg-slate-700 p-2 rounded border border-gray-200 dark:border-slate-600">
-                <p class="text-xs font-semibold text-gray-600 dark:text-gray-300 uppercase tracking-wide">Código de Barra</p>
-                <p class="text-xs font-bold text-gray-900 dark:text-white mt-1">{{ $record->scode1 ?? '-' }}</p>
-            </div>
+        @php
+            // Datos que viven en otras tablas de Delphi (nombre de la categoría, proveedor y marca).
+            $nombre = function (string $tabla, string $clave, string $campo, $valor) {
+                $valor = trim((string) $valor);
+                if ($valor === '') return null;
+                try {
+                    $n = \Illuminate\Support\Facades\DB::connection('delphi')->table($tabla)->where($clave, $valor)->value($campo);
+                } catch (\Throwable $e) {
+                    return null;
+                }
+                return $n !== null && trim((string) $n) !== '' ? trim((string) $n) : null;
+            };
+            $categoria = $nombre('grupo', 'grupnr', 'descr', $record->grupnr);
+            $proveedor = $nombre('proveedor', 'suppnr', 'suppname', $record->suppnr);
+            $marca     = $nombre('marca', 'marnr', 'descr', $record->marnr);
+            $iva       = match ((int) $record->iva) { 10 => '10 %', 5 => '5 %', 0 => 'Exenta', default => $record->iva . ' %' };
+            $esMetro   = \App\Filament\Pages\PosPage::esMetro($record->unit);
+            $fecha     = fn ($f) => $f ? \Carbon\Carbon::parse($f)->format('d/m/Y') : null;
+            $cant      = fn ($n) => rtrim(rtrim(number_format((float) $n, 4, ',', '.'), '0'), ',');
+            $datos = array_filter([
+                'Categoría'      => $categoria ?? (trim((string) $record->grupnr) !== '' ? 'Código ' . trim($record->grupnr) : null),
+                'Proveedor'      => $proveedor ?? (trim((string) $record->suppnr) !== '' ? 'Código ' . trim($record->suppnr) : null),
+                'Marca'          => $marca,
+                'Unidad'         => trim((string) $record->unit) ?: null,
+                'Metros por caja'=> $esMetro && (float) $record->pack > 0 ? $cant($record->pack) . ' m²' : null,
+                'IVA'            => $iva,
+                'Stock mínimo'   => (float) $record->stk_minimo > 0 ? $cant($record->stk_minimo) : null,
+                'Ubicación'      => trim((string) $record->ubicacion) ?: null,
+                'Última compra'  => $fecha($record->fecha_compra) ? $fecha($record->fecha_compra) . ((float) $record->ult_compra > 0 ? ' · ' . $cant($record->ult_compra) . ' unid.' : '') : null,
+                'Última venta'   => $fecha($record->fecha_venta),
+            ], fn ($v) => $v !== null && $v !== '');
+        @endphp
+        <style>
+            .ivm-grid { display: grid; gap: .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .ivm-grid.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .ivm-box { border: 1px solid #e5e7eb; border-radius: .6rem; padding: .5rem .65rem; background: #f9fafb; min-width: 0; }
+            .ivm-box p { margin: 0; }
+            .ivm-lbl { font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #6b7280; }
+            .ivm-val { font-size: .85rem; font-weight: 700; color: #111827; margin-top: .15rem !important; overflow-wrap: anywhere; }
+            .ivm-precio { text-align: center; }
+            .ivm-precio .ivm-val { font-size: .95rem; }
+            .ivm-p1 { background: #eff6ff; border-color: #bfdbfe; } .ivm-p1 .ivm-val { color: #1d4ed8; }
+            .ivm-p2 { background: #faf5ff; border-color: #e9d5ff; } .ivm-p2 .ivm-val { color: #7e22ce; }
+            .ivm-p3 { background: #f0fdf4; border-color: #bbf7d0; } .ivm-p3 .ivm-val { color: #15803d; }
+            .ivm-tit { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #6b7280; margin: .35rem 0 .3rem; }
+            .dark .ivm-box { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.1); }
+            .dark .ivm-val { color: #f9fafb; }
+            .dark .ivm-p1 .ivm-val { color: #93c5fd; } .dark .ivm-p2 .ivm-val { color: #d8b4fe; } .dark .ivm-p3 .ivm-val { color: #86efac; }
+            @media (max-width: 480px) { .ivm-grid.tres { grid-template-columns: minmax(0, 1fr); } }
+        </style>
+
+        <!-- Códigos -->
+        <div class="ivm-grid">
+            <div class="ivm-box"><p class="ivm-lbl">Referencia</p><p class="ivm-val">{{ trim((string) $record->scode) ?: '—' }}</p></div>
+            <div class="ivm-box"><p class="ivm-lbl">Código de barra</p><p class="ivm-val">{{ trim((string) $record->scode1) ?: '—' }}</p></div>
+        </div>
+
+        <!-- Datos generales: categoría, proveedor, marca, unidad, IVA... (solo los que tiene cargados) -->
+        <p class="ivm-tit">Datos del producto</p>
+        <div class="ivm-grid">
+            @foreach($datos as $etiqueta => $valor)
+                <div class="ivm-box"><p class="ivm-lbl">{{ $etiqueta }}</p><p class="ivm-val">{{ $valor }}</p></div>
+            @endforeach
         </div>
 
         <!-- Precios -->
-        <div>
-            <p class="text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wide mb-1">Precios</p>
-            <div class="grid grid-cols-3 gap-2">
-                <div class="bg-blue-50 dark:bg-slate-700 p-2 rounded border border-blue-200 dark:border-blue-600 text-center">
-                    <p class="text-xs text-blue-700 dark:text-blue-300 font-semibold uppercase">Precio 1</p>
-                    <p class="text-sm font-bold text-blue-600 dark:text-blue-400 mt-1">Gs. {{ number_format($record->precio1, $decPrecio, ',', '.') }}</p>
-                </div>
-                <div class="bg-purple-50 dark:bg-slate-700 p-2 rounded border border-purple-200 dark:border-purple-600 text-center">
-                    <p class="text-xs text-purple-700 dark:text-purple-300 font-semibold uppercase">Precio 2</p>
-                    <p class="text-sm font-bold text-purple-600 dark:text-purple-400 mt-1">Gs. {{ number_format($record->precio2, $decPrecio, ',', '.') }}</p>
-                </div>
-                <div class="bg-green-50 dark:bg-slate-700 p-2 rounded border border-green-200 dark:border-green-600 text-center">
-                    <p class="text-xs text-green-700 dark:text-green-300 font-semibold uppercase">Precio 3</p>
-                    <p class="text-sm font-bold text-green-600 dark:text-green-400 mt-1">Gs. {{ number_format($record->precio3, $decPrecio, ',', '.') }}</p>
-                </div>
-            </div>
+        <p class="ivm-tit">Precios</p>
+        <div class="ivm-grid tres">
+            @foreach([1, 2, 3] as $n)
+                <div class="ivm-box ivm-precio ivm-p{{ $n }}"><p class="ivm-lbl">Precio {{ $n }}</p><p class="ivm-val">Gs. {{ number_format((float) $record->{'precio' . $n}, $decPrecio, ',', '.') }}</p></div>
+            @endforeach
         </div>
 
         <!-- Stock por Depósito -->
