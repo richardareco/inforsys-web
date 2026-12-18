@@ -50,6 +50,40 @@ class FotosProductoTest extends TestCase
         $this->assertSame([600, 600, IMAGETYPE_JPEG], [$ancho, $alto, $tipo]);
     }
 
+    /** Una foto con muchísimo detalle (ruido de colores): con calidad 78 pasaría los 64 KB del campo BLOB. */
+    private function fotoConMuchoDetalle(int $lado = 1200): string
+    {
+        mt_srand(7);
+        $im = imagecreatetruecolor($lado, $lado);
+        for ($x = 0; $x < $lado; $x += 2) {
+            for ($y = 0; $y < $lado; $y += 2) {
+                imagefilledrectangle($im, $x, $y, $x + 1, $y + 1, imagecolorallocate($im, mt_rand(0, 255), mt_rand(0, 255), mt_rand(0, 255)));
+            }
+        }
+        ob_start();
+        imagejpeg($im, null, 95);
+
+        return ob_get_clean();
+    }
+
+    public function test_una_foto_con_mucho_detalle_se_guarda_sin_pasar_el_limite_del_campo(): void
+    {
+        $jpeg = $this->fotos->procesar($this->fotoConMuchoDetalle());
+
+        $this->assertNotNull($jpeg);
+        $this->assertLessThanOrEqual(FotosProducto::PESO_MAXIMO, strlen($jpeg));
+        $this->assertLessThan(65535, strlen($jpeg), 'entra entera en itemsimage.image (BLOB)');
+        $this->assertNotFalse(imagecreatefromstring($jpeg), 'la foto guardada se puede abrir');
+    }
+
+    public function test_una_foto_comun_conserva_600_px_y_calidad(): void
+    {
+        $original = UploadedFile::fake()->image('comun.jpg', 1000, 800);
+        $jpeg = $this->fotos->procesar(file_get_contents($original->getRealPath()));
+
+        $this->assertSame([600, 600], array_slice(getimagesizefromstring($jpeg), 0, 2));
+    }
+
     public function test_procesar_rechaza_lo_que_no_es_una_imagen(): void
     {
         $this->assertNull($this->fotos->procesar('esto es un texto, no una foto'));

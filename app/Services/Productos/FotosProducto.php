@@ -17,6 +17,12 @@ class FotosProducto
 
     private const LADO = 600;
 
+    /**
+     * Peso máximo de cada foto. La columna itemsimage.image es BLOB (64 KB) y las bases están en modo no estricto:
+     * si se pasa, MySQL la corta en silencio y queda rota. Se deja margen.
+     */
+    public const PESO_MAXIMO = 60000;
+
     private const CONEXION = 'delphi';
 
     /** @return array<int, int> nro de cada foto, la principal primero */
@@ -68,13 +74,14 @@ class FotosProducto
     }
 
     /**
-     * Achica la imagen a un cuadrado de 600 px (fondo blanco, proporción conservada) y la guarda como JPEG.
-     * Devuelve null si el contenido no es una imagen.
+     * Achica la imagen a un cuadrado de 600 px (fondo blanco, proporción conservada) y la guarda como JPEG
+     * de hasta PESO_MAXIMO: si con calidad 78 pesa más, baja la calidad y, si hace falta, el tamaño.
+     * Devuelve null si el contenido no es una imagen o no se puede dejar en ese peso.
      */
     public function procesar(string $contenido): ?string
     {
         if (!function_exists('imagecreatefromstring')) {
-            return $this->pareceImagen($contenido) ? $contenido : null;
+            return $this->pareceImagen($contenido) && strlen($contenido) <= self::PESO_MAXIMO ? $contenido : null;
         }
 
         $imagen = @imagecreatefromstring($contenido);
@@ -83,25 +90,20 @@ class FotosProducto
         }
 
         try {
-            $ancho = imagesx($imagen);
-            $alto  = imagesy($imagen);
-            $lienzo = imagecreatetruecolor(self::LADO, self::LADO);
-            imagefill($lienzo, 0, 0, imagecolorallocate($lienzo, 255, 255, 255));
+            // Primero 600 px bajando la calidad; casi todas las fotos entran con 78. Solo una foto con muchísimo
+            // detalle llega a achicarse de tamaño.
+            foreach ([self::LADO, 500, 400] as $lado) {
+                foreach ([78, 70, 60, 50, 40] as $calidad) {
+                    $jpeg = $this->jpeg($imagen, $lado, $calidad);
+                    if ($jpeg !== null && strlen($jpeg) <= self::PESO_MAXIMO) {
+                        return $jpeg;
+                    }
+                }
+            }
 
-            $razon = min(self::LADO / $ancho, self::LADO / $alto);
-            $nuevoAncho = max(1, (int) ($ancho * $razon));
-            $nuevoAlto  = max(1, (int) ($alto * $razon));
-            imagecopyresampled(
-                $lienzo, $imagen, (int) ((self::LADO - $nuevoAncho) / 2), (int) ((self::LADO - $nuevoAlto) / 2), 0, 0,
-                $nuevoAncho, $nuevoAlto, $ancho, $alto
-            );
+            Log::warning('La foto del producto no se pudo dejar por debajo de ' . self::PESO_MAXIMO . ' bytes.');
 
-            ob_start();
-            imagejpeg($lienzo, null, 78);
-            $jpeg = ob_get_clean();
-            imagedestroy($lienzo);
-
-            return $jpeg ?: null;
+            return null;
         } catch (\Throwable $e) {
             Log::warning('No se pudo procesar la foto del producto: ' . $e->getMessage());
 
@@ -109,6 +111,30 @@ class FotosProducto
         } finally {
             imagedestroy($imagen);
         }
+    }
+
+    /** La imagen centrada en un cuadrado blanco de $lado px, como JPEG. */
+    private function jpeg(\GdImage $imagen, int $lado, int $calidad): ?string
+    {
+        $ancho  = imagesx($imagen);
+        $alto   = imagesy($imagen);
+        $lienzo = imagecreatetruecolor($lado, $lado);
+        imagefill($lienzo, 0, 0, imagecolorallocate($lienzo, 255, 255, 255));
+
+        $razon = min($lado / $ancho, $lado / $alto);
+        $nuevoAncho = max(1, (int) ($ancho * $razon));
+        $nuevoAlto  = max(1, (int) ($alto * $razon));
+        imagecopyresampled(
+            $lienzo, $imagen, (int) (($lado - $nuevoAncho) / 2), (int) (($lado - $nuevoAlto) / 2), 0, 0,
+            $nuevoAncho, $nuevoAlto, $ancho, $alto
+        );
+
+        ob_start();
+        imagejpeg($lienzo, null, $calidad);
+        $jpeg = ob_get_clean();
+        imagedestroy($lienzo);
+
+        return $jpeg ?: null;
     }
 
     private function pareceImagen(string $contenido): bool
