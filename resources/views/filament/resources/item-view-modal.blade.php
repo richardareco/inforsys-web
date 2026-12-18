@@ -1,3 +1,7 @@
+@php
+    $decPrecio = \App\Filament\Resources\ItemResource::decimalesPrecio();
+    $decCant = max(0, min(4, (int) (auth()->user()?->empresa?->decimales_cantidad ?? 0)));
+@endphp
 <div x-data="{ tab: 'info' }" class="w-full">
     <!-- Pestañas -->
     <div class="flex space-x-1 border-b border-gray-300 mb-3">
@@ -39,37 +43,49 @@
             <div class="grid grid-cols-3 gap-2">
                 <div class="bg-blue-50 dark:bg-slate-700 p-2 rounded border border-blue-200 dark:border-blue-600 text-center">
                     <p class="text-xs text-blue-700 dark:text-blue-300 font-semibold uppercase">Precio 1</p>
-                    <p class="text-sm font-bold text-blue-600 dark:text-blue-400 mt-1">Gs. {{ number_format($record->precio1, 0, ',', '.') }}</p>
+                    <p class="text-sm font-bold text-blue-600 dark:text-blue-400 mt-1">Gs. {{ number_format($record->precio1, $decPrecio, ',', '.') }}</p>
                 </div>
                 <div class="bg-purple-50 dark:bg-slate-700 p-2 rounded border border-purple-200 dark:border-purple-600 text-center">
                     <p class="text-xs text-purple-700 dark:text-purple-300 font-semibold uppercase">Precio 2</p>
-                    <p class="text-sm font-bold text-purple-600 dark:text-purple-400 mt-1">Gs. {{ number_format($record->precio2, 0, ',', '.') }}</p>
+                    <p class="text-sm font-bold text-purple-600 dark:text-purple-400 mt-1">Gs. {{ number_format($record->precio2, $decPrecio, ',', '.') }}</p>
                 </div>
                 <div class="bg-green-50 dark:bg-slate-700 p-2 rounded border border-green-200 dark:border-green-600 text-center">
                     <p class="text-xs text-green-700 dark:text-green-300 font-semibold uppercase">Precio 3</p>
-                    <p class="text-sm font-bold text-green-600 dark:text-green-400 mt-1">Gs. {{ number_format($record->precio3, 0, ',', '.') }}</p>
+                    <p class="text-sm font-bold text-green-600 dark:text-green-400 mt-1">Gs. {{ number_format($record->precio3, $decPrecio, ',', '.') }}</p>
                 </div>
             </div>
         </div>
 
         <!-- Stock por Depósito -->
+        @php
+            try {
+                $nombresDepo = \Illuminate\Support\Facades\DB::connection('delphi')
+                    ->table('deposito')
+                    ->get(['deponr', 'depo_nombre'])
+                    ->mapWithKeys(fn ($d) => [trim((string) $d->deponr) => trim((string) $d->depo_nombre)])
+                    ->filter()
+                    ->all();
+            } catch (\Throwable $e) {
+                $nombresDepo = [];
+            }
+        @endphp
         <div>
             <p class="text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wide mb-1">Stock por Depósito</p>
             <div class="overflow-x-auto border border-gray-200 dark:border-gray-700 rounded text-sm">
                 <table class="w-full text-xs">
                     <thead class="bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
                         <tr>
-                            <th class="text-left py-1 px-2 font-semibold text-gray-700 dark:text-gray-300">Depósito</th>
                             <th class="text-left py-1 px-2 font-semibold text-gray-700 dark:text-gray-300">Código</th>
+                            <th class="text-left py-1 px-2 font-semibold text-gray-700 dark:text-gray-300">Depósito</th>
                             <th class="text-right py-1 px-2 font-semibold text-gray-700 dark:text-gray-300">Cantidad</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
                         @forelse($record->depos as $depo)
                             <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                                <td class="py-1 px-2 font-medium text-gray-900 dark:text-white">{{ strtoupper($depo->depo) }}</td>
                                 <td class="py-1 px-2 text-gray-600 dark:text-gray-400">{{ $depo->depo }}</td>
-                                <td class="py-1 px-2 text-right font-bold text-orange-600 dark:text-orange-400">{{ number_format($depo->xqty, 0, ',', '.') }}</td>
+                                <td class="py-1 px-2 font-medium text-gray-900 dark:text-white">{{ $nombresDepo[trim((string) $depo->depo)] ?? strtoupper($depo->depo) }}</td>
+                                <td class="py-1 px-2 text-right font-bold text-orange-600 dark:text-orange-400">{{ number_format($depo->xqty, $decCant, ',', '.') }}</td>
                             </tr>
                         @empty
                             <tr>
@@ -79,7 +95,7 @@
                         <tr class="bg-gray-100 dark:bg-gray-800 font-semibold border-t-2 border-gray-300 dark:border-gray-600">
                             <td class="py-1 px-2 text-gray-900 dark:text-white">TOTAL</td>
                             <td class="py-1 px-2"></td>
-                            <td class="py-1 px-2 text-right text-gray-900 dark:text-white">{{ number_format($record->depos->sum('xqty'), 0, ',', '.') }}</td>
+                            <td class="py-1 px-2 text-right text-gray-900 dark:text-white">{{ number_format($record->depos->sum('xqty'), $decCant, ',', '.') }}</td>
                         </tr>
                     </tbody>
                 </table>

@@ -33,6 +33,29 @@ class ItemResource extends Resource
     /** Tasas de IVA de Paraguay, como las guarda Delphi en items.iva. */
     public const IVAS = [10 => 'IVA 10%', 5 => 'IVA 5%', 0 => 'Exenta'];
 
+    /** Decimales de precio configurados por la empresa (Configuraciones > Productos). */
+    public static function decimalesPrecio(): int
+    {
+        return max(0, min(4, (int) (auth()->user()?->empresa?->decimales_precios ?? 2)));
+    }
+
+    /** Campo de costo/precio que muestra y acepta la cantidad de decimales configurada. */
+    protected static function campoPrecio(string $campo, string $etiqueta): \Filament\Forms\Components\TextInput
+    {
+        $decimales = self::decimalesPrecio();
+
+        return \Filament\Forms\Components\TextInput::make($campo)
+            ->label($etiqueta)
+            ->numeric()
+            ->step($decimales > 0 ? 1 / (10 ** $decimales) : 1)
+            ->formatStateUsing(fn ($state) => ($state === null || $state === '')
+                ? $state
+                : number_format((float) $state, $decimales, '.', ''))
+            ->dehydrateStateUsing(fn ($state) => ($state === null || $state === '')
+                ? $state
+                : round((float) $state, $decimales));
+    }
+
     public static function form(Form $form): Form
     {
         return $form
@@ -100,30 +123,15 @@ class ItemResource extends Resource
 
                 \Filament\Forms\Components\Section::make('Costos y Precios')
                     ->schema([
-                        \Filament\Forms\Components\TextInput::make('costo')
-                            ->label('Costo')
-                            ->numeric()
-                            ->step(0.0001),
+                        self::campoPrecio('costo', 'Costo'),
 
-                        \Filament\Forms\Components\TextInput::make('acosto')
-                            ->label('Costo Actual')
-                            ->numeric()
-                            ->step(0.0001),
+                        self::campoPrecio('acosto', 'Costo Actual'),
 
-                        \Filament\Forms\Components\TextInput::make('precio1')
-                            ->label('Precio 1')
-                            ->numeric()
-                            ->step(0.0001),
+                        self::campoPrecio('precio1', 'Precio 1'),
 
-                        \Filament\Forms\Components\TextInput::make('precio2')
-                            ->label('Precio 2')
-                            ->numeric()
-                            ->step(0.0001),
+                        self::campoPrecio('precio2', 'Precio 2'),
 
-                        \Filament\Forms\Components\TextInput::make('precio3')
-                            ->label('Precio 3')
-                            ->numeric()
-                            ->step(0.0001),
+                        self::campoPrecio('precio3', 'Precio 3'),
 
                         \Filament\Forms\Components\Select::make('iva')
                             ->label('IVA')
