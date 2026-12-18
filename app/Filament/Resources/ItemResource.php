@@ -262,12 +262,9 @@ class ItemResource extends Resource
                     ->weight('medium')
                     ->limit(42)
                     ->tooltip(fn ($record) => $record->descr)
-                    ->searchable(query: fn (Builder $query, string $search) => $query->where(function ($q) use ($search) {
-                        $q->where('items.descr', 'like', "%{$search}%")
-                          ->orWhere('items.item', 'like', "%{$search}%")
-                          ->orWhere('items.scode', 'like', "%{$search}%")
-                          ->orWhere('items.scode1', 'like', "%{$search}%");
-                    }))
+                    // Igual que en Ventas: cada palabra en el código, referencia, código de barras o descripción,
+                    // en cualquier parte y en cualquier orden
+                    ->searchable(query: fn (Builder $query, string $search) => \App\Support\BusquedaProductos::aplicar($query, $search))
                     ->sortable(),
 
                 TextColumn::make('scode')

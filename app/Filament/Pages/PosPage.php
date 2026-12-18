@@ -269,7 +269,6 @@ class PosPage extends Page
             return;
         }
 
-        $words = preg_split('/\s+/', $term);
         $mostrarProductosSinStock = auth()->user()?->empresa?->mostrar_productos_sin_stock ?? true;
 
         $query = DB::connection('delphi')
@@ -308,12 +307,8 @@ class PosPage extends Page
                   ->orWhereRaw("CONCAT_WS(' ', items.item, items.scode, items.scode1, items.descr) LIKE ?", ['%' . $term . '%']);
             });
         } else {
-            foreach ($words as $word) {
-                $query->whereRaw(
-                    "CONCAT_WS(' ', items.item, items.scode, items.scode1, items.descr) LIKE ?",
-                    ['%' . $word . '%']
-                );
-            }
+            // Misma búsqueda que el listado de Productos: cada palabra en cualquier parte y en cualquier orden
+            \App\Support\BusquedaProductos::aplicar($query, $term);
         }
 
         $results = $this->limitarResultados($query
