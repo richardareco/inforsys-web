@@ -463,4 +463,36 @@ class ComprasTest extends TestCase
         $this->get(NuevaCompraPage::getUrl())->assertForbidden();
         $this->get(CompraResource::getUrl('index'))->assertForbidden();
     }
+
+    // ─── Celular ───
+
+    public function test_el_codigo_leido_con_la_camara_agrega_el_producto(): void
+    {
+        DB::connection('delphi')->table('items')->where('item', 'A1')->update(['scode1' => '7840001112223']);
+
+        $t = Livewire::test(NuevaCompraPage::class)->call('agregarCodigo', ' 7840001112223 ');
+        $this->assertSame(['A1'], array_column($t->get('lineas'), 'item'));
+        $this->assertSame('', $t->get('buscar'));
+
+        // Otra lectura del mismo código suma uno a la cantidad
+        $t->call('agregarCodigo', '7840001112223');
+        $this->assertEquals(2, $t->get('lineas')[0]['qty']);
+    }
+
+    public function test_un_codigo_que_no_existe_avisa_y_queda_para_registrarlo(): void
+    {
+        Livewire::test(NuevaCompraPage::class)->call('agregarCodigo', '9999999999999')
+            ->assertNotified('No encontramos ese producto')
+            ->assertSet('buscar', '9999999999999')
+            ->assertSet('lineas', []);
+    }
+
+    public function test_la_pantalla_trae_el_boton_de_camara_y_los_rotulos_para_el_celular(): void
+    {
+        Livewire::test(NuevaCompraPage::class)->call('agregar', 'A1')
+            ->assertSee('window.leerCodigoBarras', false)
+            ->assertSee('data-label="Costo unit."', false)
+            ->assertSee('data-label="Precio 1"', false)
+            ->assertSee('inputmode="decimal"', false);
+    }
 }

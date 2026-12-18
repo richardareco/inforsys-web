@@ -152,6 +152,13 @@ class NuevaCompraPage extends Page implements HasForms
         }
     }
 
+    /** Código leído con la cámara del celular: se busca y se agrega como si se hubiera pasado por el lector. */
+    public function agregarCodigo(string $codigo): void
+    {
+        $this->buscar = mb_substr(trim($codigo), 0, 40);
+        $this->agregarPrimero();
+    }
+
     public function agregar(string $item): void
     {
         foreach ($this->lineas as $i => $l) {

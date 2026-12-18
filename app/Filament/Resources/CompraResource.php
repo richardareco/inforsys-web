@@ -92,22 +92,26 @@ class CompraResource extends Resource
         return $table
             ->defaultSort('nro', 'desc')
             ->columns([
-                Tables\Columns\TextColumn::make('fecha')->label('Fecha')->date('d/m/Y')->sortable(),
-                Tables\Columns\TextColumn::make('compnr')->label('N° compra')->weight('bold')->searchable(),
-                Tables\Columns\TextColumn::make('proveedor_nombre')->label('Proveedor')->placeholder('—')
+                // En el celular se ven N° compra (con la fecha debajo), proveedor (con factura y condición) y total
+                Tables\Columns\TextColumn::make('fecha')->label('Fecha')->date('d/m/Y')->sortable()->visibleFrom('md'),
+                Tables\Columns\TextColumn::make('compnr')->label('N° compra')->weight('bold')->searchable()
+                    ->description(fn (Compra $record) => $record->fecha ? \Carbon\Carbon::parse($record->fecha)->format('d/m/Y') : null),
+                Tables\Columns\TextColumn::make('proveedor_nombre')->label('Proveedor')->placeholder('—')->wrap()
+                    ->description(fn (Compra $record) => trim(($record->comprobante ? 'Fact. ' . $record->comprobante . ' · ' : '') . self::condicion($record)
+                        . ($record->anulado ? ' · ANULADA' : ((float) $record->saldo > 0 ? ' · saldo ' . self::gs($record->saldo) : ''))))
                     ->searchable(query: fn (Builder $query, string $search) => $query->whereIn('suppnr',
                         DB::connection('delphi')->table('proveedor')->where('suppname', 'like', '%' . addcslashes($search, '%_\\') . '%')->pluck('suppnr'))),
-                Tables\Columns\TextColumn::make('comprobante')->label('Factura')->placeholder('Sin factura')->searchable(),
-                Tables\Columns\TextColumn::make('tipo_compra')->label('Condición')->badge()
+                Tables\Columns\TextColumn::make('comprobante')->label('Factura')->placeholder('Sin factura')->searchable()->visibleFrom('lg'),
+                Tables\Columns\TextColumn::make('tipo_compra')->label('Condición')->badge()->visibleFrom('lg')
                     ->color(fn ($state) => (string) $state === '2' ? 'warning' : 'success')
                     ->formatStateUsing(fn ($state, Compra $record) => self::condicion($record)),
-                Tables\Columns\TextColumn::make('deposito_nombre')->label('Depósito')->placeholder('—')->toggleable(),
+                Tables\Columns\TextColumn::make('deposito_nombre')->label('Depósito')->placeholder('—')->toggleable()->visibleFrom('lg'),
                 Tables\Columns\TextColumn::make('total')->label('Total')->formatStateUsing(fn ($state) => self::gs($state))->alignEnd()->sortable()
                     ->summarize(Tables\Columns\Summarizers\Sum::make()->label('')->formatStateUsing(fn ($state) => self::gs($state))
                         ->query(fn ($query) => $query->where(fn ($w) => $w->whereNull('anulado')->orWhere('anulado', 0)))),
-                Tables\Columns\TextColumn::make('saldo')->label('Saldo')->formatStateUsing(fn ($state) => (float) $state > 0 ? self::gs($state) : '—')->alignEnd()
+                Tables\Columns\TextColumn::make('saldo')->label('Saldo')->visibleFrom('lg')->formatStateUsing(fn ($state) => (float) $state > 0 ? self::gs($state) : '—')->alignEnd()
                     ->color(fn ($state) => (float) $state > 0 ? 'warning' : null),
-                Tables\Columns\TextColumn::make('anulado')->label('Estado')->badge()
+                Tables\Columns\TextColumn::make('anulado')->label('Estado')->badge()->visibleFrom('md')
                     ->formatStateUsing(fn ($state) => $state ? 'Anulada' : 'Vigente')->color(fn ($state) => $state ? 'danger' : 'gray'),
             ])
             ->filters([
@@ -134,8 +138,10 @@ class CompraResource extends Resource
             ])
             ->filtersFormColumns(2)
             ->actions([
-                Tables\Actions\ViewAction::make()->label('Ver'),
-                self::accionAnular(Tables\Actions\Action::class),
+                Tables\Actions\ActionGroup::make([
+                    Tables\Actions\ViewAction::make()->label('Ver'),
+                    self::accionAnular(Tables\Actions\Action::class),
+                ]),
             ])
             ->emptyStateIcon('heroicon-o-truck')
             ->emptyStateHeading('No hay compras en este período')
@@ -146,7 +152,7 @@ class CompraResource extends Resource
     {
         return $infolist->schema([
             Section::make('Compra')->schema([
-                Grid::make(4)->schema([
+                Grid::make(['default' => 2, 'lg' => 4])->schema([
                     TextEntry::make('compnr')->label('N° compra')->weight('bold'),
                     TextEntry::make('fecha')->label('Fecha')->date('d/m/Y'),
                     TextEntry::make('proveedor_nombre')->label('Proveedor')->placeholder('—'),
@@ -165,9 +171,10 @@ class CompraResource extends Resource
             ]),
             Section::make('Productos')->schema([
                 RepeatableEntry::make('lineas')->label('')->schema([
-                    Grid::make(6)->schema([
+                    // Celular: producto arriba (ancho completo) y debajo código, cantidad, costo y subtotal de a dos
+                    Grid::make(['default' => 2, 'md' => 6])->schema([
+                        TextEntry::make('descr')->label('Producto')->weight('medium')->columnSpan(['default' => 2, 'md' => 2]),
                         TextEntry::make('item')->label('Código'),
-                        TextEntry::make('descr')->label('Producto')->columnSpan(2),
                         TextEntry::make('qty')->label('Cantidad')->formatStateUsing(fn ($state) => rtrim(rtrim(number_format((float) $state, 3, ',', '.'), '0'), ',')),
                         TextEntry::make('costo')->label('Costo unit.')->formatStateUsing(fn ($state) => self::gs($state)),
                         TextEntry::make('subtotal')->label('Subtotal')->state(fn ($record) => self::gs((float) $record->qty * (float) $record->costo)),

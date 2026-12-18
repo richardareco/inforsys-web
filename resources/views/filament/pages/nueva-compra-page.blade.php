@@ -39,6 +39,44 @@
     .nc-total b { font-size: 1.8rem; font-weight: 800; letter-spacing: -.03em; color: #0b1b3a; }
     .dark .nc-total b { color: #f4f4f5; }
     .nc-scroll { overflow-x: auto; }
+    .nc-cam { display: none; flex: none; align-items: center; justify-content: center; width: 2.7rem; height: 2.7rem; border-radius: .8rem; background: #0047AB; color: #fff; }
+    .nc-cam svg { width: 1.25rem; height: 1.25rem; }
+    .nc-sub-lbl { display: none; }
+
+    /* ── Celular: cada producto es una tarjeta con sus campos en dos columnas y el total queda fijo abajo ── */
+    @media (max-width: 767px) {
+        .nc-head { padding: .85rem; gap: .55rem; }
+        .nc-head h3 { flex: 1 1 100%; }
+        .nc-buscar { flex: 1 1 0; min-width: 0; }
+        .nc-buscar input { font-size: 16px; }   /* con menos de 16 px el iPhone hace zoom al escribir */
+        .nc-cam { display: inline-flex; }
+        .nc-head > .fi-btn, .nc-head > button:not(.nc-cam) { flex: 1 1 100%; justify-content: center; }
+        .nc-res { max-height: 60vh; }
+        .nc-res button { align-items: flex-start; }
+        .nc-res .d b { white-space: normal; }
+
+        .nc-scroll { overflow: visible; }
+        .nc-tabla, .nc-tabla tbody { display: block; }
+        .nc-tabla thead { display: none; }
+        .nc-tabla tr { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem .7rem; padding: .85rem; border-bottom: 1px solid #eef2f7; }
+        .nc-tabla td { display: block; padding: 0; border: 0; }
+        .nc-tabla td.prod { grid-column: 1 / -1; padding-right: 4.5rem; position: relative; }
+        .nc-tabla td[data-label]::before { content: attr(data-label); display: block; text-align: left; font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #8b97ad; margin-bottom: .2rem; }
+        .nc-tabla input { font-size: 16px; padding: .55rem .6rem; min-width: 0; }
+        .nc-tabla td.sub { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; background: #f8fafc; border-radius: .6rem; padding: .5rem .7rem; }
+        .dark .nc-tabla td.sub { background: rgba(255,255,255,.05); }
+        .nc-tabla td.sub::before { display: none; }
+        .nc-tabla td.sub .nc-sub-lbl { display: inline; font-size: .75rem; color: #64748b; font-weight: 700; }
+        .nc-tabla tr { position: relative; }
+        .nc-tabla td.acc { position: absolute; top: .8rem; right: .85rem; }
+        .nc-tabla .quitar { background: #fef2f2; border-radius: .5rem; padding: .3rem .55rem; }
+        .nc-tabla .ant { text-align: left; }
+
+        .nc-pie { position: sticky; bottom: var(--mnav-h, 0px); z-index: 19; background: #fff; border-top: 1px solid #e6ebf2; border-radius: 0 0 1.1rem 1.1rem; box-shadow: 0 -10px 24px -18px rgba(15,23,42,.45); padding: .75rem .85rem; gap: .6rem; flex-wrap: nowrap; }
+        .dark .nc-pie { background: rgb(24 24 27); border-color: rgba(255,255,255,.1); }
+        .nc-total b { font-size: 1.35rem; }
+        .nc-pie .fi-btn { flex: none; }
+    }
 </style>
 
 <div x-data="{
@@ -75,6 +113,11 @@
                     </div>
                 @endif
             </div>
+            {{-- Celular: leer el código de barras con la cámara y agregarlo --}}
+            <button type="button" class="nc-cam" title="Leer código de barras con la cámara" aria-label="Leer código de barras con la cámara"
+                    @click="window.leerCodigoBarras && window.leerCodigoBarras().then(c => { if (c) $wire.agregarCodigo(c) })">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>
+            </button>
             {{ $this->nuevoProductoAction }}
         </div>
 
@@ -99,16 +142,16 @@
                         @foreach($lineas as $i => $l)
                             <tr data-linea="{{ $i }}" wire:key="linea-{{ $l['item'] }}">
                                 <td class="prod"><b>{{ $l['descr'] }}</b><small>Cód. {{ $l['item'] }}@if($l['barra']) · {{ $l['barra'] }}@endif @if($l['unit']) · {{ $l['unit'] }}@endif</small></td>
-                                <td class="n"><input type="number" step="any" min="0" wire:model.blur="lineas.{{ $i }}.qty" @keydown.enter.prevent="$event.target.blur(); enfocar()" aria-label="Cantidad"></td>
-                                <td class="n">
-                                    <input type="number" step="any" min="0" wire:model.blur="lineas.{{ $i }}.costo" @keydown.enter.prevent="$event.target.blur(); enfocar()" aria-label="Costo">
+                                <td class="n" data-label="Cantidad"><input type="number" inputmode="decimal" step="any" min="0" wire:model.blur="lineas.{{ $i }}.qty" @keydown.enter.prevent="$event.target.blur(); enfocar()" aria-label="Cantidad"></td>
+                                <td class="n" data-label="Costo unit.">
+                                    <input type="number" inputmode="decimal" step="any" min="0" wire:model.blur="lineas.{{ $i }}.costo" @keydown.enter.prevent="$event.target.blur(); enfocar()" aria-label="Costo">
                                     @if(abs((float) $l['costo'] - (float) $l['costo_ant']) > 0.009)<span class="ant">antes {{ $gs($l['costo_ant']) }}</span>@endif
                                 </td>
                                 @foreach(['precio1', 'precio2', 'precio3'] as $k)
-                                    <td class="n"><input type="number" step="any" min="0" wire:model.blur="lineas.{{ $i }}.{{ $k }}" @keydown.enter.prevent="$event.target.blur(); enfocar()" aria-label="{{ ucfirst($k) }}"></td>
+                                    <td class="n" data-label="{{ ucfirst(str_replace('precio', 'Precio ', $k)) }}"><input type="number" inputmode="decimal" step="any" min="0" wire:model.blur="lineas.{{ $i }}.{{ $k }}" @keydown.enter.prevent="$event.target.blur(); enfocar()" aria-label="{{ ucfirst($k) }}"></td>
                                 @endforeach
-                                <td class="n"><b>{{ $gs((float) ($l['qty'] ?: 0) * (float) ($l['costo'] ?: 0)) }}</b></td>
-                                <td><button type="button" class="quitar" wire:click="quitar({{ $i }})">Quitar</button></td>
+                                <td class="n sub"><span class="nc-sub-lbl">Subtotal</span><b>{{ $gs((float) ($l['qty'] ?: 0) * (float) ($l['costo'] ?: 0)) }}</b></td>
+                                <td class="acc"><button type="button" class="quitar" wire:click="quitar({{ $i }})">Quitar</button></td>
                             </tr>
                         @endforeach
                     </tbody>
