@@ -239,15 +239,16 @@ class ItemResource extends Resource
         };
 
         return $table
-            // Marca si el producto tiene foto, sin traer la imagen en cada fila
+            // nro de la foto principal, sin traer la imagen en cada fila. Va en la URL de la miniatura: si se cambia
+            // la foto, cambia la URL y el navegador no muestra la vieja que tenía guardada.
             ->modifyQueryUsing(fn (Builder $query) => $query->selectRaw(
-                'items.*, EXISTS(SELECT 1 FROM itemsimage WHERE itemsimage.item = items.item) AS tiene_imagen'
+                'items.*, (SELECT MIN(nro) FROM itemsimage WHERE itemsimage.item = items.item) AS foto_nro'
             )->whereRaw("TRIM(COALESCE(items.item, '')) <> ''")) // filas sin código (basura en la base) no se listan
             ->columns([
                 ImageColumn::make('foto')
                     ->label('')
-                    ->getStateUsing(fn ($record) => $record->tiene_imagen
-                        ? route('item-image.show', ['item' => $record->item])
+                    ->getStateUsing(fn ($record) => $record->foto_nro
+                        ? route('item-image.show', ['item' => $record->item, 'nro' => $record->foto_nro])
                         : null)
                     ->defaultImageUrl('data:image/svg+xml;utf8,' . rawurlencode(
                         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="8" fill="#f1f5f9"/><path d="M12 26l5-5 4 4 3-3 4 4v2a1 1 0 01-1 1H13a1 1 0 01-1-1v-2zm4-9a2 2 0 110 4 2 2 0 010-4z" fill="#cbd5e1"/></svg>'

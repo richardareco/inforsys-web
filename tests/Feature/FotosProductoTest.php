@@ -27,7 +27,7 @@ class FotosProductoTest extends TestCase
         Storage::fake('local');
         Storage::fake('public');
         $this->prepararDelphi();
-        $this->prepararEmpresa();
+        $this->prepararEmpresa(['db_name' => config('database.connections.delphi.database')]);
         $this->producto('P1', ['descr' => 'BASE FLUIDA']);
         $this->fotos = new FotosProducto;
     }
@@ -294,5 +294,50 @@ class FotosProductoTest extends TestCase
             ->assertHasNoTableActionErrors();
 
         $this->assertSame(2, $this->cuantas(), 'la existente se conserva y se suma la nueva');
+    }
+
+    // ─── Miniatura: al cambiar la foto no queda la vieja guardada en el navegador ───
+
+    public function test_la_miniatura_del_listado_lleva_el_nro_de_la_foto_principal(): void
+    {
+        $vieja = $this->foto('P1', "\xFF\xD8\xFFvieja");
+
+        Livewire::test(ListItems::class)->assertSee("/api/item-image/P1/{$vieja}", false);
+
+        $this->fotos->eliminar('P1', $vieja);
+        $nueva = $this->foto('P1', "\xFF\xD8\xFFnueva");
+
+        Livewire::test(ListItems::class)
+            ->assertSee("/api/item-image/P1/{$nueva}", false)
+            ->assertDontSee("/api/item-image/P1/{$vieja}", false);
+    }
+
+    public function test_la_foto_principal_sin_nro_se_revalida_y_trae_la_nueva_al_cambiarla(): void
+    {
+        $vieja = $this->foto('P1', "\xFF\xD8\xFFvieja");
+
+        $r = $this->get('/api/item-image/P1')->assertOk();
+        $this->assertSame("\xFF\xD8\xFFvieja", $r->getContent());
+        $this->assertStringContainsString('no-cache', $r->headers->get('Cache-Control'));
+        $etag = $r->headers->get('ETag');
+
+        // Sin cambios: el navegador pregunta y recibe 304 (usa la que tiene)
+        $this->get('/api/item-image/P1', ['If-None-Match' => $etag])->assertStatus(304);
+
+        // Se cambió la foto: la misma pregunta ya trae la nueva
+        $this->fotos->eliminar('P1', $vieja);
+        $this->foto('P1', "\xFF\xD8\xFFnueva");
+        $r = $this->get('/api/item-image/P1', ['If-None-Match' => $etag])->assertOk();
+        $this->assertSame("\xFF\xD8\xFFnueva", $r->getContent());
+    }
+
+    public function test_la_foto_con_nro_se_guarda_un_dia_en_el_navegador(): void
+    {
+        $nro = $this->foto('P1');
+
+        $r = $this->get("/api/item-image/P1/{$nro}")->assertOk();
+        $this->assertStringContainsString('max-age=86400', $r->headers->get('Cache-Control'));
+        $this->get("/api/item-image/P1/{$nro}", ['If-None-Match' => $r->headers->get('ETag')])->assertStatus(304);
+        $this->get('/api/item-image/P1/999999')->assertNotFound();
     }
 }

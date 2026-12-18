@@ -171,13 +171,18 @@ class ItemFichaFormularioTest extends TestCase
 
     public function test_la_respuesta_trae_cache_privado_y_nosniff(): void
     {
-        $this->foto('P1');
+        $nro = $this->foto('P1');
 
+        // La foto principal (sin nro) puede cambiar: el navegador la guarda pero pregunta cada vez
         $r = $this->pedirFoto('P1');
-
-        $this->assertStringContainsString('max-age=86400', $r->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-cache', $r->headers->get('Cache-Control'));
         $this->assertStringContainsString('private', $r->headers->get('Cache-Control'));
         $this->assertSame('nosniff', $r->headers->get('X-Content-Type-Options'));
+
+        // Una foto con su nro no cambia nunca: se guarda un día
+        $r = $this->pedirFoto('P1', $nro);
+        $this->assertStringContainsString('max-age=86400', $r->headers->get('Cache-Control'));
+        $this->assertStringContainsString('private', $r->headers->get('Cache-Control'));
     }
 
     public function test_la_ruta_acepta_nro_opcional_y_rechaza_valores_raros(): void
