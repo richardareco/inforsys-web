@@ -330,4 +330,18 @@ class FacturaElectronicaTest extends TestCase
         $this->assertNull(EmisionFactura::rucDe((object) ['ruc' => '3227783', 'ruc_dv' => null]));
         $this->assertNull(EmisionFactura::rucDe((object) ['ruc' => '80016875-4']));
     }
+
+    public function test_la_factura_se_comparte_como_pdf(): void
+    {
+        $this->apiOk();
+        $this->pos('0100')->call('openPaymentModal');
+        $f = FacturaElectronica::first();
+
+        Livewire::test(ListFacturasElectronicas::class)
+            ->assertTableActionVisible('compartir', $f)
+            ->assertSee('Compartir PDF')
+            ->assertSeeHtml('window.compartirPdf(')
+            ->assertSee('factura-' . $f->numero . '.pdf')
+            ->assertSee('595981123456', false);   // celular del cliente para WhatsApp desde la PC
+    }
 }

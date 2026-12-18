@@ -579,4 +579,20 @@ class CobrosCajaTest extends TestCase
         $this->assertSame([10000.0, 0.0, 10000.0], [(float) $caja->paygs, (float) $caja->paytr, (float) $caja->paytj]);
         $this->assertSame([], $this->caja->listar()['ventas']);
     }
+
+    public function test_la_venta_se_comparte_como_pdf(): void
+    {
+        $inv = $this->pendiente();
+        DB::connection('delphi')->table('cliente')->where('custnr', '0002')->update(['celular1' => '0971 555 444']);
+
+        Livewire::test(ListHistorialVentas::class)
+            ->set('tableFilters.periodo.value', 'mes')
+            ->assertSee('Compartir PDF')
+            ->assertSee("comprobante-{$inv}.pdf")
+            ->assertSee('595971555444', false);
+
+        $r = $this->get(route('comprobante.pdf', $inv));
+        $r->assertOk();
+        $this->assertSame('application/pdf', $r->headers->get('content-type'));
+    }
 }

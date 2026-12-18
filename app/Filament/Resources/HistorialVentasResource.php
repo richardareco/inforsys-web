@@ -313,10 +313,28 @@ class HistorialVentasResource extends Resource
                     ->color('primary')
                     ->url(fn ($record) => url('/comprobante/' . $record->invnr . '/ticket') . '?reimpresion=1')
                     ->openUrlInNewTab(),
+                \App\Support\CompartirPdf::accion(\Filament\Tables\Actions\Action::class, fn ($record) => self::compartir($record)),
                 ViewAction::make()->label('Ver detalle'),
             ])
             ->defaultSort('fecha', 'desc')
             ->striped();
+    }
+
+    /** "Compartir PDF": el comprobante de la venta en A4 (/comprobante/{invnr}/pdf). */
+    public static function compartir($record): ?array
+    {
+        if (!$record?->invnr) {
+            return null;
+        }
+        $empresa = auth()->user()?->empresa?->nombre;
+
+        return [
+            'url'      => route('comprobante.pdf', $record->invnr),
+            'nombre'   => "comprobante-{$record->invnr}.pdf",
+            'titulo'   => "Comprobante {$record->invnr}",
+            'texto'    => "Comprobante de venta N° {$record->invnr}" . ($empresa ? " de {$empresa}" : '') . ' · Total ' . \App\Support\CompartirPdf::gs($record->total),
+            'telefono' => \App\Support\CompartirPdf::telefonoCliente($record->custnr),
+        ];
     }
 
     public static function infolist(Infolist $infolist): Infolist

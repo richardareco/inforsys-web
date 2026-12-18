@@ -86,6 +86,8 @@ class PresupuestoResource extends Resource
             $clase::make('pdf')->label('PDF')->icon('heroicon-m-document-arrow-down')->color('gray')
                 ->url(fn ($record) => route('presupuesto.pdf', $record->presnr), true),
 
+            \App\Support\CompartirPdf::accion($clase, fn ($record) => self::compartir($record)),
+
             $clase::make('whatsapp')->label('WhatsApp')->icon('heroicon-m-chat-bubble-left-ellipsis')->color('success')
                 ->visible(fn ($record) => RegistroPresupuesto::estado($record) !== 'anulado')
                 ->url(function ($record) {
@@ -110,6 +112,25 @@ class PresupuestoResource extends Resource
                     }
                     Notification::make()->title("Presupuesto {$record->presnr} anulado")->success()->send();
                 }),
+        ];
+    }
+
+    /** "Compartir PDF": el PDF del presupuesto; sin compartir archivos, WhatsApp con el detalle en texto. */
+    public static function compartir($record): ?array
+    {
+        if (!$record?->presnr || RegistroPresupuesto::estado($record) === 'anulado') {
+            return null;
+        }
+        $empresa = Auth::user()?->empresa;
+        $m = (new RegistroPresupuesto)->mensajeWhatsapp($record->presnr, $empresa);
+
+        return [
+            'url'            => route('presupuesto.pdf', $record->presnr),
+            'nombre'         => "presupuesto-{$record->presnr}.pdf",
+            'titulo'         => "Presupuesto {$record->presnr}",
+            'texto'          => "Presupuesto N° {$record->presnr}" . ($empresa?->nombre ? " de {$empresa->nombre}" : '') . ' · Total ' . self::gs($record->total),
+            'whatsapp_texto' => $m['texto'] ?? null,
+            'telefono'       => $m['telefono'] ?? null,
         ];
     }
 

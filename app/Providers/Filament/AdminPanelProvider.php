@@ -56,6 +56,11 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::BODY_END,
                 fn (): string => auth()->check() ? view('filament.components.mobile-bottom-nav')->render() : ''
             )
+            // "Compartir PDF" de ventas, facturas y presupuestos (window.compartirPdf)
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn (): string => auth()->check() ? view('filament.components.compartir-pdf-script')->render() : ''
+            )
             ->renderHook(
                 PanelsRenderHook::HEAD_START,
                 fn (): HtmlString => new HtmlString(

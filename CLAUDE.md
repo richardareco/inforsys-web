@@ -78,8 +78,13 @@
 - El trigger de `presupuesto1` genera `presnr`; al poner `anulado=1` el trigger anula los renglones. Estado: activo / vendido (`cerrado=1`) / anulado. Solo un activo se edita (se reemplazan los renglones), se anula o se pasa a ventas. Un usuario con `personal_id` presupuesta a su nombre y el rol vendedor solo ve los suyos.
 - Cantidad y precio con la misma ventana del POS (trait `Filament/Concerns/CantidadYPrecio`, partial `pos-medida`); no bloquea por stock. Con venta por metro, las líneas Metro van en metros con `presupuesto2.pack`.
 - **Pasar a ventas**: abre el POS con `?presupuesto=presnr` (`PosPage::cargarPresupuesto`, revalida stock y precio); al cobrar, dentro de la transacción de la venta queda `cerrado=1`. No hay columna de enlace en `invo1`.
-- **Compartir PDF** (detalle): precarga el PDF y con `navigator.share` lo adjunta desde el menú de compartir del celular (WhatsApp, correo); sin esa función descarga el PDF y abre WhatsApp. Es un `alpineClickHandler` (el navegador solo comparte en el mismo toque), vista `filament/presupuestos/compartir-pdf`.
+- **Compartir PDF**: ver sección «Compartir PDF».
 - Validez: `empresas.presupuesto_validez` (Configuraciones → Ventas, 15 días por defecto) → «Válido hasta» en el PDF y en WhatsApp. El WhatsApp manda el detalle en texto (el PDF pide iniciar sesión) al celular en formato 595….
+
+### Compartir PDF (ventas, facturas electrónicas, presupuestos)
+- Acción común `App\Support\CompartirPdf::accion()` (lista y detalle): el clic corre en el navegador (`alpineClickHandler` → `window.compartirPdf`, script global `filament/components/compartir-pdf-script` en HEAD_END) porque el navegador solo comparte en el mismo toque. En el celular abre el menú de compartir con el PDF adjunto (WhatsApp, correo); en una PC sin esa función descarga el PDF y abre WhatsApp (wa.me con el celular del cliente en formato 595…).
+- Los detalles precargan el PDF (`filament/components/precargar-pdf`); si tarda y el navegador ya no deja compartir, el segundo toque es inmediato.
+- PDFs: venta `/comprobante/{invnr}/pdf` (tipo ticket de 80 mm con alto según renglones, cliente `custname`/`addr`, vendedor de `personal`, forma de pago de `cajareg`); factura el KuDE de la API (`factura.kude`); presupuesto `presupuesto.pdf`.
 
 ### Tipos de punto de venta (`empresas.tipo`)
 - `general` → `pos-page`, `supermercado` → `pos-page-minimal`, `catalogo` → `pos-page-catalogo` (Catálogo / Boutique: grilla con fotos y ficha del producto). Lista en `PosPage::TIPOS`; el administrador de cada empresa lo elige en Configuraciones → Ventas. Cada tipo tiene su propia vista y comparte la lógica de `PosPage`; un cambio en un tipo no debe tocar a los demás.

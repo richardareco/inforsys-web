@@ -85,6 +85,13 @@ class FacturaElectronicaResource extends Resource
                 Tables\Actions\Action::make('imprimir')->label('PDF')->icon('heroicon-o-printer')
                     ->visible(fn (FacturaElectronica $r) => (bool) $r->cdc)
                     ->url(fn (FacturaElectronica $r) => route('factura.kude', $r), true),
+                \App\Support\CompartirPdf::accion(Tables\Actions\Action::class, fn (?FacturaElectronica $record) => $record?->cdc ? [
+                    'url'      => route('factura.kude', $record),
+                    'nombre'   => "factura-{$record->numero}.pdf",
+                    'titulo'   => "Factura {$record->numero}",
+                    'texto'    => "Factura electrónica N° {$record->numero}" . ($record->empresa?->nombre ? " de {$record->empresa->nombre}" : '') . ' · Total ' . \App\Support\CompartirPdf::gs($record->total),
+                    'telefono' => \App\Support\CompartirPdf::telefonoCliente($record->custnr),
+                ] : null),
                 Tables\Actions\Action::make('reintentar')->label('Reintentar')->icon('heroicon-o-arrow-path')->color('warning')
                     ->visible(fn (FacturaElectronica $r) => in_array($r->estado, ['ERROR', 'SIN_CONFIRMAR'], true))
                     ->requiresConfirmation()

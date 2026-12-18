@@ -55,6 +55,12 @@ class ComprobantePdfController extends Controller
         ]);
     }
 
+    /** Alto en puntos del PDF tipo ticket: cabecera y pie fijos + cada renglón (las descripciones largas ocupan dos). */
+    private function altoTicket(int $renglones, bool $conLogo, int $formasPago): float
+    {
+        return 285 + ($conLogo ? 70 : 0) + $renglones * 24 + max(0, $formasPago - 1) * 14;
+    }
+
     /**
      * Importe cobrado con cada forma de pago según el movimiento de caja de la venta (solo las usadas).
      *
@@ -132,26 +138,30 @@ class ComprobantePdfController extends Controller
             ->where('custnr', $factura->custnr)
             ->first();
 
-        // Obtener datos del cajero
-        $cajero = DB::table('users')
-            ->where('id', $factura->pernr)
-            ->first();
+        // Vendedor / cajero de la venta (invo1.pernr = personal.pernr)
+        $cajero = DB::connection('delphi')->table('personal')->where('pernr', $factura->pernr)->first();
+
+        $logoPath = null;
+        if ($empresa?->logo && is_file($p = storage_path('app/public/' . $empresa->logo))) {
+            $logoPath = $p;
+        }
 
         $data = [
-            'empresa' => $empresa,
-            'factura' => $factura,
+            'empresa'  => $empresa,
+            'factura'  => $factura,
             'detalles' => $detalles,
-            'cliente' => $cliente,
-            'cajero' => $cajero,
-            'invnr' => $invnr,
+            'cliente'  => $cliente,
+            'cajero'   => $cajero,
+            'invnr'    => $invnr,
+            'logoPath' => $logoPath,
+            'medio'    => $this->medioDePago($factura),
+            'pagos'    => $this->pagosDeCaja($factura),
         ];
 
         $pdf = Pdf::loadView('filament.components.comprobante-pdf', $data)
-            ->setPaper('a4', 'portrait')
-            ->setOption('margin-top', 5)
-            ->setOption('margin-bottom', 5)
-            ->setOption('margin-left', 5)
-            ->setOption('margin-right', 5);
+            // Hoja del tamaño de un ticket (80 mm de ancho) con el alto según los renglones: en el celular se lee
+            // entero, sin una hoja A4 casi en blanco alrededor
+            ->setPaper([0, 0, 240, $this->altoTicket(count($detalles), $logoPath !== null, count($data['pagos']))]);
 
         return $pdf->stream("comprobante-{$invnr}.pdf");
     }

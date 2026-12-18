@@ -17,10 +17,12 @@
             color: #111;
         }
 
+        @page { margin: 10px 12px; }
+
         .ticket {
-            width: 80mm;
-            margin: 0 auto;
-            padding: 8px;
+            width: auto;
+            margin: 0;
+            padding: 0;
         }
 
         .header {
@@ -200,13 +202,13 @@
     <div class="ticket">
         {{-- CABECERA --}}
         <div class="header">
-            @if($empresa->logo)
-                <img src="data:image/png;base64,{{ base64_encode(file_get_contents(storage_path('app/public/' . $empresa->logo))) }}" class="logo" alt="Logo">
-            @else
-                <div style="width: 60px; height: 60px; margin: 0 auto; background: #e5e5e5; display: flex; align-items: center; justify-content: center; border-radius: 4px; font-size: 10px; color: #999;">Sin Logo</div>
+            @if($logoPath)
+                <img src="{{ $logoPath }}" class="logo" alt="Logo">
             @endif
             <div class="empresa-nombre">{{ strtoupper($empresa->nombre ?? 'EMPRESA') }}</div>
-            <div class="empresa-ruc">RUC: {{ $empresa->ruc ?? '---' }}</div>
+            @if(!empty($empresa->ruc))
+                <div class="empresa-ruc">RUC: {{ $empresa->ruc }}</div>
+            @endif
         </div>
 
         {{-- NÚMERO Y FECHA --}}
@@ -217,12 +219,18 @@
             </div>
             <div>
                 <span class="label">FECHA:</span>
-                <span>{{ \Carbon\Carbon::parse($factura->fecha)->format('d/m/Y H:i') }}</span>
+                <span>{{ \Carbon\Carbon::parse($factura->fecha)->format('d/m/Y') }}{{ !empty($factura->hora) ? ' ' . substr((string) $factura->hora, 0, 5) : '' }}</span>
             </div>
+            @if(!empty($factura->nro_factura))
+                <div>
+                    <span class="label">FACTURA Nº:</span>
+                    <span>{{ $factura->nro_factura }}</span>
+                </div>
+            @endif
             @if($cajero)
                 <div>
-                    <span class="label">CAJERO:</span>
-                    <span>{{ $cajero->name ?? '---' }}</span>
+                    <span class="label">VENDEDOR:</span>
+                    <span>{{ $cajero->pername ?? '---' }}</span>
                 </div>
             @endif
         </div>
@@ -232,12 +240,12 @@
         {{-- CLIENTE --}}
         @if($cliente)
             <div class="cliente-info">
-                <div class="cliente-nombre">{{ strtoupper($cliente->nombre ?? 'CLIENTE') }}</div>
-                @if($cliente->ruc)
-                    <div>RUC: {{ $cliente->ruc }}</div>
+                <div class="cliente-nombre">{{ mb_strtoupper($cliente->custname ?? 'CLIENTE') }}</div>
+                @if(trim((string) ($cliente->ruc ?? '')) !== '')
+                    <div>RUC / CI: {{ $cliente->ruc }}</div>
                 @endif
-                @if($cliente->direccion)
-                    <div>{{ $cliente->direccion }}</div>
+                @if(trim((string) ($cliente->addr ?? '')) !== '')
+                    <div>{{ $cliente->addr }}</div>
                 @endif
             </div>
         @endif
@@ -255,8 +263,8 @@
             <tbody>
                 @foreach($detalles as $detalle)
                     <tr>
-                        <td class="item-desc">{{ substr($detalle->descr, 0, 35) }}</td>
-                        <td style="text-align: center;">{{ number_format($detalle->qty, 0) }}</td>
+                        <td class="item-desc">{{ mb_substr((string) $detalle->descr, 0, 35) }}</td>
+                        <td style="text-align: center;">{{ \App\Filament\Pages\PosPage::numero((float) $detalle->qty) }}</td>
                         <td style="text-align: right;">{{ number_format($detalle->precio, 0, ',', '.') }}</td>
                         <td style="text-align: right;">{{ number_format($detalle->qty * $detalle->precio, 0, ',', '.') }}</td>
                     </tr>
@@ -270,19 +278,6 @@
                 <span class="total-label">SUBTOTAL:</span>
                 <span class="total-monto">Gs. {{ number_format($factura->total, 0, ',', '.') }}</span>
             </div>
-            {{-- IVA si aplica --}}
-            @php
-                $iva = 0;
-                if(isset($factura->iva)) {
-                    $iva = $factura->iva;
-                }
-            @endphp
-            @if($iva > 0)
-                <div class="total-row">
-                    <span class="total-label">IVA (10%):</span>
-                    <span class="total-monto">Gs. {{ number_format($iva, 0, ',', '.') }}</span>
-                </div>
-            @endif
             <div class="total-row total-final">
                 <span>TOTAL:</span>
                 <span>Gs. {{ number_format($factura->total, 0, ',', '.') }}</span>
@@ -293,19 +288,17 @@
         <div class="pago-info">
             <div style="font-weight: bold; margin-bottom: 2px;">FORMA DE PAGO</div>
             <div>
-                @switch($factura->pago_tipo ?? 'efectivo')
-                    @case('transferencia')
-                        Transferencia Bancaria
-                        @break
-                    @case('tarjeta')
-                        Tarjeta de Crédito/Débito
-                        @break
-                    @case('qr')
-                        Código QR
-                        @break
-                    @default
-                        Efectivo
-                @endswitch
+                @php
+                    $nombres = ['efectivo' => 'Efectivo', 'transferencia' => 'Transferencia', 'tarjeta' => 'Tarjeta', 'otros' => 'Otros',
+                                'credito' => 'Crédito', 'pendiente' => 'Pendiente de cobro', 'qr' => 'Código QR'];
+                @endphp
+                @if(count($pagos) > 1)
+                    @foreach($pagos as $forma => $monto)
+                        <div>{{ $nombres[$forma] ?? ucfirst($forma) }}: Gs. {{ number_format($monto, 0, ',', '.') }}</div>
+                    @endforeach
+                @else
+                    {{ $nombres[$medio] ?? 'Efectivo' }}
+                @endif
             </div>
         </div>
 
