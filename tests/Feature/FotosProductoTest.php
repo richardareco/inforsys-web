@@ -355,4 +355,21 @@ class FotosProductoTest extends TestCase
         $pos->call('addToCart', 'P1');
         $this->assertSame($nueva, (int) $pos->get('cart')[0]['foto_nro']);
     }
+
+    // ─── Código de barras con la cámara ───
+
+    public function test_el_codigo_de_barra_tiene_el_boton_para_leerlo_con_la_camara(): void
+    {
+        Livewire::test(ListItems::class)->mountTableAction('edit', 'P1')
+            ->assertSee('window.leerCodigoEnCampo($el)', false)
+            ->assertSee('Leer con la cámara');
+
+        Livewire::test(ListItems::class)->mountAction('create')
+            ->assertSee('window.leerCodigoEnCampo($el)', false);
+    }
+
+    public function test_el_panel_carga_el_lector_de_codigo(): void
+    {
+        $this->get('/admin/items')->assertOk()->assertSee('window.leerCodigoBarras = function', false);
+    }
 }

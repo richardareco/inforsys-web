@@ -89,6 +89,7 @@
 ### Tipos de punto de venta (`empresas.tipo`)
 - `general` → `pos-page`, `supermercado` → `pos-page-minimal`, `catalogo` → `pos-page-catalogo` (Catálogo / Boutique: grilla con fotos y ficha del producto). Lista en `PosPage::TIPOS`; el administrador de cada empresa lo elige en Configuraciones → Ventas. Cada tipo tiene su propia vista y comparte la lógica de `PosPage`; un cambio en un tipo no debe tocar a los demás.
 - Búsqueda de productos: `App\Support\BusquedaProductos::aplicar()` la comparten Ventas (POS) y el listado de Productos: cada palabra en código, referencia, código de barras o descripción, en cualquier parte y en cualquier orden. Un cambio en la búsqueda va ahí, no en cada pantalla.
+- Lector de código de barras con la cámara: Ventas tiene el suyo (Alpine en `pos-page`); para formularios hay uno global `window.leerCodigoBarras()` / `window.leerCodigoEnCampo($el)` (`filament/components/lector-codigo-script`, HEAD_END), usado en Productos → Código de Barra (`suffixAction` con `alpineClickHandler`).
 
 ## Roadmap de Módulos (prioridad según impacto para clientes)
 

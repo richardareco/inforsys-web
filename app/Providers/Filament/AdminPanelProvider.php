@@ -61,6 +61,11 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::HEAD_END,
                 fn (): string => auth()->check() ? view('filament.components.compartir-pdf-script')->render() : ''
             )
+            // Lector de código de barras con la cámara para los formularios (window.leerCodigoBarras)
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn (): string => auth()->check() ? view('filament.components.lector-codigo-script')->render() : ''
+            )
             ->renderHook(
                 PanelsRenderHook::HEAD_START,
                 fn (): HtmlString => new HtmlString(

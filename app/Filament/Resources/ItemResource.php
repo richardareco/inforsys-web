@@ -57,7 +57,15 @@ class ItemResource extends Resource
 
                         \Filament\Forms\Components\TextInput::make('scode1')
                             ->label('Código de Barra')
-                            ->maxLength(20),
+                            ->maxLength(20)
+                            // Leer el código con la cámara del celular (corre en el navegador, sin ir al servidor)
+                            ->suffixAction(
+                                \Filament\Forms\Components\Actions\Action::make('leerCodigoBarras')
+                                    ->icon('heroicon-m-camera')
+                                    ->tooltip('Leer con la cámara')
+                                    ->label('Leer con la cámara')
+                                    ->alpineClickHandler('window.leerCodigoEnCampo($el)')
+                            ),
 
                         \Filament\Forms\Components\TextInput::make('descr')
                             ->label('Descripción')
