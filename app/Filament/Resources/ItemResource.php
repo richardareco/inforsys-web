@@ -141,6 +141,12 @@ class ItemResource extends Resource
                             ->multiple()
                             ->maxFiles(\App\Services\Productos\FotosProducto::MAXIMO)
                             ->maxSize(5120)
+                            // El navegador achica la foto antes de subirla (una del celular pesa 2-5 MB y el servidor
+                            // corta los envíos grandes); igual se guarda a 600 px
+                            ->imageResizeMode('contain')
+                            ->imageResizeTargetWidth('1200')
+                            ->imageResizeTargetHeight('1200')
+                            ->imageResizeUpscale(false)
                             ->imageEditor()
                             ->imageEditorAspectRatios(['1:1', '4:3', '16:9'])
                             ->panelLayout('grid')
