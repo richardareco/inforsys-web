@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\ItemResource\Pages\CreateItem;
 use App\Filament\Resources\ItemResource\Pages\EditItem;
+use App\Filament\Resources\ItemResource\Pages\ListItems;
 use App\Services\Productos\FotosProducto;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -218,5 +219,46 @@ class FotosProductoTest extends TestCase
 
         $this->assertSame([], Storage::disk('local')->allFiles('products'));
         $this->assertSame([], Storage::disk('public')->allFiles());
+    }
+
+    // ─── Ventana de Editar sobre la lista (es la que usa el panel: no hay página de edición) ───
+
+    public function test_en_la_ventana_de_editar_se_elimina_una_foto(): void
+    {
+        $a = $this->foto('P1');
+        $b = $this->foto('P1');
+
+        Livewire::test(ListItems::class)
+            ->mountTableAction('edit', 'P1')
+            ->assertSee("eliminarFoto({$a})", false)
+            ->call('eliminarFoto', $a)
+            ->assertNotified('Foto eliminada')
+            ->assertDontSee("eliminarFoto({$a})", false);
+
+        $this->assertSame([$b], $this->fotos->listar('P1'));
+    }
+
+    public function test_en_la_ventana_de_editar_no_se_elimina_la_foto_de_otro_producto(): void
+    {
+        $this->producto('P2');
+        $ajena = $this->foto('P2');
+
+        Livewire::test(ListItems::class)->mountTableAction('edit', 'P1')->call('eliminarFoto', $ajena);
+        Livewire::test(ListItems::class)->call('eliminarFoto', $ajena);   // sin ventana abierta no hace nada
+
+        $this->assertSame(1, $this->cuantas('P2'));
+    }
+
+    public function test_en_la_ventana_de_editar_se_suman_fotos_nuevas(): void
+    {
+        $this->foto('P1');
+
+        Livewire::test(ListItems::class)
+            ->mountTableAction('edit', 'P1')
+            ->setTableActionData(['fotos_nuevas' => [UploadedFile::fake()->image('a.jpg', 900, 700)]])
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors();
+
+        $this->assertSame(2, $this->cuantas(), 'la existente se conserva y se suma la nueva');
     }
 }

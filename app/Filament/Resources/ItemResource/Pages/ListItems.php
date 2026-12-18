@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\ItemResource\Pages;
 
 use App\Filament\Resources\ItemResource;
+use App\Services\Productos\FotosProducto;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Support\Enums\MaxWidth;
 
@@ -33,12 +35,43 @@ class ListItems extends ListRecords
 
                     return $data;
                 })
-                ->after(function ($record) {
-                    if ($this->fotosNuevas) {
-                        app(\App\Services\Productos\FotosProducto::class)->agregar($record->item, $this->fotosNuevas);
-                        $this->fotosNuevas = [];
-                    }
-                }),
+                ->after(fn ($record) => $this->guardarFotos($record->item)),
         ];
+    }
+
+    /** Guarda en itemsimage las fotos elegidas en la ventana de Crear o Editar y avisa cómo salió. */
+    public function guardarFotos(string $item): void
+    {
+        if (!$this->fotosNuevas) {
+            return;
+        }
+        $r = app(FotosProducto::class)->agregar($item, $this->fotosNuevas);
+        $this->fotosNuevas = [];
+
+        if ($r['omitidas'] > 0) {
+            Notification::make()->title('Algunas fotos no se agregaron')
+                ->body('Cada producto admite hasta ' . FotosProducto::MAXIMO . ' fotos. Eliminá alguna para subir otras.')->warning()->send();
+        }
+        if ($r['invalidas'] > 0) {
+            Notification::make()->title('Hay archivos que no son imágenes válidas')->warning()->send();
+        }
+    }
+
+    /**
+     * Botón de eliminar de cada foto en la ventana de Editar (vista filament.resources.item-fotos): borra en el momento,
+     * sin guardar el formulario. Solo fotos del producto que está abierto.
+     */
+    public function eliminarFoto(int $nro): void
+    {
+        $record = $this->getMountedTableActionRecord();
+        if (!$record) {
+            return;
+        }
+        $ok = app(FotosProducto::class)->eliminar($record->item, $nro);
+
+        Notification::make()
+            ->title($ok ? 'Foto eliminada' : 'No se encontró la foto')
+            ->{$ok ? 'success' : 'warning'}()
+            ->send();
     }
 }

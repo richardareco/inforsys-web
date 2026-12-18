@@ -371,7 +371,16 @@ class ItemResource extends Resource
                 Tables\Actions\EditAction::make()
                     ->label('Editar')
                     ->icon('heroicon-m-pencil-square')
-                    ->button(),
+                    ->button()
+                    // Se edita en una ventana sobre la lista: las fotos nuevas no son columnas de items, van a
+                    // itemsimage después de guardar (las elimina ListItems::eliminarFoto)
+                    ->mutateFormDataUsing(function (array $data, $livewire): array {
+                        $livewire->fotosNuevas = array_values($data['fotos_nuevas'] ?? []);
+                        unset($data['fotos_nuevas'], $data['image'], $data['fotos_actuales']);
+
+                        return $data;
+                    })
+                    ->after(fn ($record, $livewire) => $livewire->guardarFotos($record->item)),
             ], position: Tables\Enums\ActionsPosition::BeforeCells)
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
